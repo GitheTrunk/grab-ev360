@@ -407,4 +407,21 @@ export const KM: Record<string, string> = {
   // Errors shown in the app
   'API not found. Set VITE_API_URL to the API’s Vercel URL in the web project, then redeploy.':
     'រកមិនឃើញ API។ កំណត់ VITE_API_URL ក្នុងគម្រោង web ហើយ redeploy ម្តងទៀត។',
+
+  // Driver app settings
+  Settings: 'ការកំណត់',
+  Back: 'ត្រឡប់ក្រោយ',
+  Language: 'ភាសា',
+  Notifications: 'ការជូនដំណឹង',
+  'New trip requests': 'សំណើដំណើរថ្មី',
+  'Daily EV payment reminders': 'រំលឹកការបង់ប្រាក់ EV ប្រចាំថ្ងៃ',
+  'Service booking updates': 'ព័ត៌មានថ្មីអំពីការកក់សេវា',
+  'Offers and promotions': 'ការផ្តល់ជូន និងប្រូម៉ូសិន',
+  'My vehicle': 'យានយន្តរបស់ខ្ញុំ',
+  'Electric · EV360': 'អគ្គិសនី · EV360',
+  Fuel: 'សាំង',
+  'EV360 plan': 'គម្រោង EV360',
+  'None yet': 'មិនទាន់មាន',
+  'Grab driver since 2021': 'អ្នកបើកបរ Grab តាំងពីឆ្នាំ ២០២១',
+  preview: 'កំណែសាកល្បង',
 };

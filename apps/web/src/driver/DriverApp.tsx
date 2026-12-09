@@ -4,6 +4,7 @@ import { useAction, useLive } from '../hooks';
 import { useT } from '../i18n';
 import { cx, ErrorNote } from '../ui';
 import { SCREENS, type ScreenId, type ScreenProps } from './screens';
+import Settings from './settings';
 
 const GROUPS: { title: string; ids: ScreenId[] }[] = [
   { title: 'Pre-journey', ids: ['home', 'savings', 'trial', 'offers', 'switch'] },
@@ -41,12 +42,22 @@ export default function DriverApp() {
     return h in SCREENS ? h : null;
   };
   const [screen, setScreenState] = useState<ScreenId | null>(fromHash);
+  const [settings, setSettings] = useState(() => window.location.hash === '#settings');
   const setScreen = (s: ScreenId) => {
+    setSettings(false);
     setScreenState(s);
     window.history.replaceState(null, '', `#${s}`);
   };
+  const openSettings = () => {
+    setSettings(true);
+    window.history.replaceState(null, '', '#settings');
+  };
   useEffect(() => {
-    const on = () => { const h = fromHash(); if (h) setScreenState(h); };
+    const on = () => {
+      if (window.location.hash === '#settings') return setSettings(true);
+      const h = fromHash();
+      if (h) { setSettings(false); setScreenState(h); }
+    };
     window.addEventListener('hashchange', on);
     return () => window.removeEventListener('hashchange', on);
   }, []);
@@ -130,22 +141,30 @@ export default function DriverApp() {
             <span>5G ▮▮▮</span>
           </div>
           <div className="flex shrink-0 items-center gap-2.5 px-4 pb-3 pt-1">
-            {cur !== 'home' && (
-              <button onClick={() => setScreen('home')} aria-label={t('Back to home')} className="grid h-9 w-9 place-items-center rounded-full bg-grab-light text-lg text-grab-dark">‹</button>
+            {(cur !== 'home' || settings) && (
+              <button onClick={() => setScreen(settings ? cur : 'home')} aria-label={t(settings ? 'Back' : 'Back to home')} className="grid h-9 w-9 place-items-center rounded-full bg-grab-light text-lg text-grab-dark">‹</button>
             )}
-            <h2 className="flex-1 text-[19px] font-bold">{t(Screen.title)}</h2>
+            <h2 className="flex-1 text-[19px] font-bold">{t(settings ? 'Settings' : Screen.title)}</h2>
             <span className="rounded-full bg-grab-light px-2.5 py-1 text-xs font-semibold text-grab-dark">{v?.driver.name ?? '…'}</span>
+            <button
+              onClick={settings ? () => setScreen(cur) : openSettings}
+              aria-label={t('Settings')}
+              aria-pressed={settings}
+              className={cx('grid h-9 w-9 place-items-center rounded-full', settings ? 'bg-grab text-white' : 'bg-paper text-ink hover:bg-grab-light')}
+            >
+              <svg viewBox="0 0 24 24" width="19" height="19" fill="currentColor" aria-hidden="true"><path d="M19.14 12.94c.04-.3.06-.61.06-.94 0-.32-.02-.64-.07-.94l2.03-1.58a.49.49 0 00.12-.61l-1.92-3.32a.49.49 0 00-.59-.22l-2.39.96c-.5-.38-1.03-.7-1.62-.94l-.36-2.54a.48.48 0 00-.48-.41h-3.84c-.24 0-.43.17-.47.41l-.36 2.54c-.59.24-1.13.57-1.62.94l-2.39-.96c-.22-.08-.47 0-.59.22L2.74 8.87c-.12.21-.08.47.12.61l2.03 1.58c-.05.3-.09.63-.09.94s.02.64.07.94l-2.03 1.58a.49.49 0 00-.12.61l1.92 3.32c.12.22.37.29.59.22l2.39-.96c.5.38 1.03.7 1.62.94l.36 2.54c.05.24.24.41.48.41h3.84c.24 0 .44-.17.47-.41l.36-2.54c.59-.24 1.13-.56 1.62-.94l2.39.96c.22.08.47 0 .59-.22l1.92-3.32c.12-.22.07-.47-.12-.61zM12 15.6a3.6 3.6 0 110-7.2 3.6 3.6 0 010 7.2z" /></svg>
+            </button>
           </div>
           <div className="scroll-thin flex-1 space-y-3 overflow-y-auto px-4 pb-4">
             <ErrorNote error={act.error ?? live.error} />
-            {props ? <Screen.render {...props} /> : <div className="py-20 text-center text-mut">{t('Loading…')}</div>}
+            {props ? (settings ? <Settings {...props} /> : <Screen.render {...props} />) : <div className="py-20 text-center text-mut">{t('Loading…')}</div>}
           </div>
           {toast && (
             <div role="status" className="pop absolute inset-x-4 bottom-20 rounded-xl bg-ink px-4 py-3 text-sm font-semibold text-white shadow-lg">{toast}</div>
           )}
           <nav className="grid shrink-0 grid-cols-5 border-t border-line bg-white" aria-label="App tabs">
             {NAV.map((n) => {
-              const on = n.id === cur || (n.id === 'savings' && ['trial', 'offers', 'switch', 'pay', 'own', 'plans'].includes(cur));
+              const on = !settings && (n.id === cur || (n.id === 'savings' && ['trial', 'offers', 'switch', 'pay', 'own', 'plans'].includes(cur)));
               return (
                 <button key={n.id} onClick={() => setScreen(n.id)} className={cx('flex flex-col items-center gap-0.5 py-2 text-[11px] font-semibold', on ? 'text-grab' : 'text-mut')}>
                   <svg viewBox="0 0 24 24" width="22" height="22" fill="currentColor" aria-hidden="true"><path d={n.icon} /></svg>
