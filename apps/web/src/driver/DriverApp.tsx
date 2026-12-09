@@ -64,8 +64,11 @@ export default function DriverApp() {
   const [toast, setToast] = useState<string | null>(null);
 
   useEffect(() => {
-    if (live.data && !screen) setScreen(startScreen(live.data));
-  }, [live.data, screen]);
+    if (live.data && !screen) {
+      if (settings) setScreenState(startScreen(live.data));
+      else setScreen(startScreen(live.data));
+    }
+  }, [live.data, screen, settings]);
   useEffect(() => {
     if (!toast) return;
     const t = setTimeout(() => setToast(null), 2600);
