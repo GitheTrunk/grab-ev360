@@ -14,11 +14,11 @@ export default function DemoGuide({ onClose }: { onClose: () => void }) {
   }, [], 2500);
   const d = live.data?.d;
   const dl = live.data?.dl;
-  const posted = dl?.listings.filter((l) => !SEEDED.test(l.id) && !l.seller_id) ?? [];
+  const posted = dl?.listings?.filter((l) => !SEEDED.test(l.id) && !l.seller_id) ?? [];
 
   const steps = [
     { role: '/driver', who: 'Driver', text: 'Sokha checks savings and joins the free trial', done: !!d && d.driver.stage !== 'interested' },
-    { role: '/dealer', who: 'Dealer', text: 'ONiON values the old tuk-tuk and sends an offer', done: !!d?.offers.some((o) => o.dealer_id === DEFAULT_DEALER_ID) },
+    { role: '/dealer', who: 'Dealer', text: 'ONiON values the old tuk-tuk and sends an offer', done: !!d?.offers?.some((o) => o.dealer_id === DEFAULT_DEALER_ID) },
     { role: '/dealer', who: 'Dealer', text: 'ONiON posts a used EV with its battery health', done: posted.length > 0 },
     { role: '/grab', who: 'Grab', text: 'Grab checks the battery and certifies the listing', done: posted.some((l) => l.status !== 'pending') },
     { role: '/driver', who: 'Driver', text: 'Sokha accepts the best offer and books the handover', done: !!d && ['paying', 'owner'].includes(d.driver.stage) },

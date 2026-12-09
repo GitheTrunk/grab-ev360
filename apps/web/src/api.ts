@@ -53,6 +53,13 @@ export interface GrabView {
 
 async function call<T>(path: string, init?: RequestInit): Promise<T> {
   const res = await fetch(API + path, { ...init, headers: { 'content-type': 'application/json', ...init?.headers } });
+  if (!(res.headers.get('content-type') ?? '').includes('application/json')) {
+    throw new Error(
+      API === '/api'
+        ? 'API not found. Set VITE_API_URL to the API’s Vercel URL in the web project, then redeploy.'
+        : `API at ${API} did not answer with JSON (${res.status}). Check the API deployment.`,
+    );
+  }
   const body = await res.json().catch(() => ({}));
   if (!res.ok) throw new Error(body?.message ?? `Request failed (${res.status})`);
   return body as T;

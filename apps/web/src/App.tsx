@@ -7,6 +7,7 @@ import DriverApp from './driver/DriverApp';
 import DealerPortal from './dealer/DealerPortal';
 import GrabDashboard from './grab/GrabDashboard';
 import DemoGuide from './DemoGuide';
+import ErrorBoundary from './ErrorBoundary';
 
 const ROLES = [
   { to: '/driver', label: 'Driver', sub: 'Sokha’s Grab app' },
@@ -71,9 +72,10 @@ export default function App() {
         )}
       </header>
 
-      {guide && <DemoGuide onClose={() => setGuide(false)} />}
+      {guide && !health.error && <ErrorBoundary><DemoGuide onClose={() => setGuide(false)} /></ErrorBoundary>}
 
       <main key={resetKey} className="mx-auto max-w-7xl px-4 py-6">
+        <ErrorBoundary>
         <Routes>
           <Route path="/" element={<Navigate to="/driver" replace />} />
           <Route path="/driver" element={<DriverApp />} />
@@ -81,6 +83,7 @@ export default function App() {
           <Route path="/grab" element={<GrabDashboard />} />
           <Route path="*" element={<Navigate to="/driver" replace />} />
         </Routes>
+        </ErrorBoundary>
       </main>
 
       <footer className="pb-8 text-center text-xs text-mut">
