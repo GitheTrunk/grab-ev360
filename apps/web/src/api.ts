@@ -36,9 +36,16 @@ export interface ServiceBooking {
   status: BookingStatus; created_at: string; service_name: string;
 }
 
+export type TicketStatus = 'open' | 'answered' | 'resolved';
+export type TicketChannel = 'chat' | 'callback' | 'roadside';
+export interface SupportTicket {
+  id: string; driver_id: string; topic: string; topic_name: string; channel: TicketChannel; status: TicketStatus;
+  messages: { from: 'driver' | 'agent'; text: string; at: string }[]; created_at: string; updated_at: string;
+}
 export interface Catalog {
   vehicle_types: VehicleType[]; dealers: Dealer[]; plans: Plan[]; stations: Station[];
   service_centers: ServiceCenter[]; service_menu: ServiceItem[]; care_discount: number;
+  support_topics?: { id: string; name: string }[];
 }
 export interface DriverView {
   driver: Driver; vehicle: VehicleType; savings: { fuel_month: number; ev_month: number; save_month: number }; cap: number;
@@ -47,6 +54,7 @@ export interface DriverView {
   payment: { daily: number; total_days: number; paid_days: number } | null;
   market: (Listing & { dealer: string; daily: number; months: number })[]; my_listing: Listing | null;
   can_book_service: boolean; bookings: (ServiceBooking & { center: string })[];
+  support?: { hotline: string; roadside: boolean; tickets: SupportTicket[] };
 }
 export interface DealerView {
   dealer: Dealer; dealers: Dealer[]; vehicle_types: VehicleType[];
@@ -59,7 +67,8 @@ export interface DealerView {
 }
 export interface GrabView {
   funnel: { label: string; value: number }[];
-  kpis: { switched: number; live_switches: number; certified: number; pending: number; co2_tonnes: number; services_open: number; services_done: number };
+  kpis: { switched: number; live_switches: number; certified: number; pending: number; co2_tonnes: number; services_open: number; services_done: number; support_open?: number };
+  support?: (SupportTicket & { driver: string; vehicle: string; stage: Stage | null; plan: string | null })[];
   revenue: { referral: number; care_daily: number; resale: number; service: number; per_driver_2y: number };
   queue: (Listing & { dealer: string })[];
   events: EventRow[];
@@ -96,6 +105,8 @@ export const api = {
   reserve: (listingId: string) => post<DriverView>(`/drivers/${DRIVER_ID}/listings/${listingId}/reserve`),
   bookService: (data: { centerId: string; service: string; slot: string; note?: string }) => post<DriverView>(`/drivers/${DRIVER_ID}/service`, data),
   cancelService: (bookingId: string) => post<DriverView>(`/drivers/${DRIVER_ID}/service/${bookingId}/cancel`),
+  openTicket: (data: { topic: string; channel: TicketChannel; message: string }) => post<DriverView>(`/drivers/${DRIVER_ID}/support`, data),
+  ticketMessage: (ticketId: string, message: string) => post<DriverView>(`/drivers/${DRIVER_ID}/support/${ticketId}/message`, { message }),
 
   dealer: (id: string) => call<DealerView>(`/dealers/${id}`),
   sendOffer: (id: string, data: { tradeinId: string; price: number; tradeinValue: number; months: number }) => post<DealerView>(`/dealers/${id}/offers`, data),
@@ -104,6 +115,7 @@ export const api = {
   setBookingStatus: (id: string, bookingId: string, status: BookingStatus) => post<DealerView>(`/dealers/${id}/service/${bookingId}/status`, { status }),
 
   grab: () => call<GrabView>('/grab'),
+  replyTicket: (ticketId: string, data: { message?: string; resolve?: boolean }) => post<GrabView>(`/grab/support/${ticketId}/reply`, data),
   certify: (listingId: string, approve: boolean) => post<GrabView>(`/grab/listings/${listingId}/certify`, { approve }),
 };
 

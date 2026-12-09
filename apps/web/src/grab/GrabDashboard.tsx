@@ -2,6 +2,7 @@ import { api, ago, money, type GrabView } from '../api';
 import { useAction, useLive } from '../hooks';
 import { useT } from '../i18n';
 import { Battery, Button, Card, cx, ErrorNote, Tag, Vehicle } from '../ui';
+import SupportInbox from './SupportInbox';
 
 const ACTOR: Record<string, [string, string]> = {
   driver: ['Driver', 'bg-[#e4edfb] text-[#2a6fdb]'],
@@ -49,6 +50,10 @@ export default function GrabDashboard() {
 
   const certify = async (id: string, approve: boolean) => {
     const next = await act.run(() => api.certify(id, approve));
+    if (next) live.setData(next);
+  };
+  const reply = async (id: string, data: { message?: string; resolve?: boolean }) => {
+    const next = await act.run(() => api.replyTicket(id, data));
     if (next) live.setData(next);
   };
 
@@ -99,6 +104,8 @@ export default function GrabDashboard() {
               </Card>
             );
           })}
+
+          <SupportInbox tickets={v.support ?? []} open={v.kpis.support_open ?? 0} busy={act.busy} reply={reply} />
 
           <h2 className="pt-3 text-lg font-bold">{t('Driver funnel')}</h2>
           <Card><Funnel steps={v.funnel} /></Card>

@@ -4,6 +4,7 @@ import { useAction, useLive } from '../hooks';
 import { useT } from '../i18n';
 import { cx, ErrorNote } from '../ui';
 import { SCREENS, type ScreenId, type ScreenProps } from './screens';
+import Help from './help';
 import Settings from './settings';
 
 const GROUPS: { title: string; ids: ScreenId[] }[] = [
@@ -20,6 +21,11 @@ const NAV: { id: ScreenId; label: string; icon: string }[] = [
   { id: 'market', label: 'Used EVs', icon: 'M10 3H3v7l11 11 7-7zM7.5 9A1.5 1.5 0 107.5 6a1.5 1.5 0 000 3z' },
   { id: 'service', label: 'Service', icon: 'M22.7 19l-9.1-9.1c.9-2.3.4-5-1.5-6.9-2-2-5-2.4-7.4-1.3L9 6 6 9 1.6 4.7C.4 7.1.9 10.1 2.9 12.1c1.9 1.9 4.6 2.4 6.9 1.5l9.1 9.1c.4.4 1 .4 1.4 0l2.3-2.3c.5-.4.5-1.1.1-1.4z' },
 ];
+
+type Overlay = 'settings' | 'help' | null;
+const OVERLAYS: Overlay[] = ['settings', 'help'];
+/** Answered support replies the driver hasn't seen: shown as a dot on the help icon. */
+const v0Open = (v: DriverView | null) => v?.support?.tickets.filter((x) => x.status === 'answered').length ?? 0;
 
 function startScreen(v: DriverView): ScreenId {
   switch (v.driver.stage) {
@@ -42,21 +48,24 @@ export default function DriverApp() {
     return h in SCREENS ? h : null;
   };
   const [screen, setScreenState] = useState<ScreenId | null>(fromHash);
-  const [settings, setSettings] = useState(() => window.location.hash === '#settings');
+  const overlayFromHash = (): Overlay => (OVERLAYS.includes(window.location.hash.slice(1) as Overlay) ? (window.location.hash.slice(1) as Overlay) : null);
+  const [overlay, setOverlay] = useState<Overlay>(overlayFromHash);
+  const settings = overlay !== null;
   const setScreen = (s: ScreenId) => {
-    setSettings(false);
+    setOverlay(null);
     setScreenState(s);
     window.history.replaceState(null, '', `#${s}`);
   };
-  const openSettings = () => {
-    setSettings(true);
-    window.history.replaceState(null, '', '#settings');
+  const open = (o: Exclude<Overlay, null>) => {
+    setOverlay(o);
+    window.history.replaceState(null, '', `#${o}`);
   };
   useEffect(() => {
     const on = () => {
-      if (window.location.hash === '#settings') return setSettings(true);
+      const o = overlayFromHash();
+      if (o) return setOverlay(o);
       const h = fromHash();
-      if (h) { setSettings(false); setScreenState(h); }
+      if (h) { setOverlay(null); setScreenState(h); }
     };
     window.addEventListener('hashchange', on);
     return () => window.removeEventListener('hashchange', on);
@@ -69,6 +78,7 @@ export default function DriverApp() {
       else setScreen(startScreen(live.data));
     }
   }, [live.data, screen, settings]);
+  const openCount = v0Open(live.data);
   useEffect(() => {
     if (!toast) return;
     const t = setTimeout(() => setToast(null), 2600);
@@ -118,10 +128,10 @@ export default function DriverApp() {
                         onClick={() => setScreen(id)}
                         className={cx(
                           'flex min-h-11 w-full items-center gap-2.5 rounded-xl border bg-white px-3 py-2 text-left',
-                          cur === id ? 'border-grab ring-1 ring-grab' : 'border-line hover:border-grab/50',
+                          !settings && cur === id ? 'border-grab ring-1 ring-grab' : 'border-line hover:border-grab/50',
                         )}
                       >
-                        <b className={cx('grid h-6 w-6 shrink-0 place-items-center rounded-full text-xs', cur === id ? 'bg-grab text-white' : 'bg-grab-light text-grab-dark')}>{n}</b>
+                        <b className={cx('grid h-6 w-6 shrink-0 place-items-center rounded-full text-xs', !settings && cur === id ? 'bg-grab text-white' : 'bg-grab-light text-grab-dark')}>{n}</b>
                         <span className="leading-tight">
                           {t(s.step)}
                           <small className="block text-xs text-mut">{t(s.hint)}</small>
@@ -133,6 +143,20 @@ export default function DriverApp() {
               </ul>
             </div>
           ))}
+          <div>
+            <div className="mb-1 text-[11px] font-bold uppercase tracking-wide text-mut">{t('Anytime')}</div>
+            <div className="grid grid-cols-2 gap-1.5">
+              {(['help', 'settings'] as const).map((o) => (
+                <button
+                  key={o}
+                  onClick={() => open(o)}
+                  className={cx('min-h-11 rounded-xl border bg-white px-3 py-2 text-left text-sm', overlay === o ? 'border-grab ring-1 ring-grab' : 'border-line hover:border-grab/50')}
+                >
+                  {t(o === 'help' ? 'Help & support' : 'Settings')}
+                </button>
+              ))}
+            </div>
+          </div>
         </nav>
       </aside>
 
@@ -147,20 +171,29 @@ export default function DriverApp() {
             {(cur !== 'home' || settings) && (
               <button onClick={() => setScreen(settings ? cur : 'home')} aria-label={t(settings ? 'Back' : 'Back to home')} className="grid h-9 w-9 place-items-center rounded-full bg-grab-light text-lg text-grab-dark">‹</button>
             )}
-            <h2 className="flex-1 text-[19px] font-bold">{t(settings ? 'Settings' : Screen.title)}</h2>
+            <h2 className="flex-1 text-[19px] font-bold">{t(overlay === 'settings' ? 'Settings' : overlay === 'help' ? 'Help' : Screen.title)}</h2>
             <span className="rounded-full bg-grab-light px-2.5 py-1 text-xs font-semibold text-grab-dark">{v?.driver.name ?? '…'}</span>
             <button
-              onClick={settings ? () => setScreen(cur) : openSettings}
+              onClick={overlay === 'help' ? () => setScreen(cur) : () => open('help')}
+              aria-label={t('Help & support')}
+              aria-pressed={overlay === 'help'}
+              className={cx('relative grid h-9 w-9 place-items-center rounded-full', overlay === 'help' ? 'bg-grab text-white' : 'bg-paper text-ink hover:bg-grab-light')}
+            >
+              <svg viewBox="0 0 24 24" width="19" height="19" fill="currentColor" aria-hidden="true"><path d="M12 2a9 9 0 00-9 9v6a3 3 0 003 3h2v-7H5v-2a7 7 0 0114 0v2h-3v7h3v1h-6v2h6a2 2 0 002-2v-9a9 9 0 00-9-9z" /></svg>
+              {openCount > 0 && overlay !== 'help' && <span className="absolute -right-0.5 -top-0.5 h-3 w-3 rounded-full border-2 border-white bg-alert" />}
+            </button>
+            <button
+              onClick={overlay === 'settings' ? () => setScreen(cur) : () => open('settings')}
               aria-label={t('Settings')}
-              aria-pressed={settings}
-              className={cx('grid h-9 w-9 place-items-center rounded-full', settings ? 'bg-grab text-white' : 'bg-paper text-ink hover:bg-grab-light')}
+              aria-pressed={overlay === 'settings'}
+              className={cx('grid h-9 w-9 place-items-center rounded-full', overlay === 'settings' ? 'bg-grab text-white' : 'bg-paper text-ink hover:bg-grab-light')}
             >
               <svg viewBox="0 0 24 24" width="19" height="19" fill="currentColor" aria-hidden="true"><path d="M19.14 12.94c.04-.3.06-.61.06-.94 0-.32-.02-.64-.07-.94l2.03-1.58a.49.49 0 00.12-.61l-1.92-3.32a.49.49 0 00-.59-.22l-2.39.96c-.5-.38-1.03-.7-1.62-.94l-.36-2.54a.48.48 0 00-.48-.41h-3.84c-.24 0-.43.17-.47.41l-.36 2.54c-.59.24-1.13.57-1.62.94l-2.39-.96c-.22-.08-.47 0-.59.22L2.74 8.87c-.12.21-.08.47.12.61l2.03 1.58c-.05.3-.09.63-.09.94s.02.64.07.94l-2.03 1.58a.49.49 0 00-.12.61l1.92 3.32c.12.22.37.29.59.22l2.39-.96c.5.38 1.03.7 1.62.94l.36 2.54c.05.24.24.41.48.41h3.84c.24 0 .44-.17.47-.41l.36-2.54c.59-.24 1.13-.56 1.62-.94l2.39.96c.22.08.47 0 .59-.22l1.92-3.32c.12-.22.07-.47-.12-.61zM12 15.6a3.6 3.6 0 110-7.2 3.6 3.6 0 010 7.2z" /></svg>
             </button>
           </div>
           <div className="scroll-thin flex-1 space-y-3 overflow-y-auto px-4 pb-4">
             <ErrorNote error={act.error ?? live.error} />
-            {props ? (settings ? <Settings {...props} /> : <Screen.render {...props} />) : <div className="py-20 text-center text-mut">{t('Loading…')}</div>}
+            {props ? (overlay === 'settings' ? <Settings {...props} /> : overlay === 'help' ? <Help {...props} /> : <Screen.render {...props} />) : <div className="py-20 text-center text-mut">{t('Loading…')}</div>}
           </div>
           {toast && (
             <div role="status" className="pop absolute inset-x-4 bottom-20 rounded-xl bg-ink px-4 py-3 text-sm font-semibold text-white shadow-lg">{toast}</div>

@@ -2,9 +2,10 @@
 import { writeFileSync } from 'node:fs';
 import { seed } from '../dist/seed.js';
 
-const order = ['vehicle_types', 'dealers', 'plans', 'stations', 'service_centers', 'drivers', 'tradeins', 'offers', 'listings', 'service_bookings', 'events'];
+const order = ['vehicle_types', 'dealers', 'plans', 'stations', 'service_centers', 'drivers', 'tradeins', 'offers', 'listings', 'service_bookings', 'support_tickets', 'events'];
 const lit = (v) => {
   if (v === null || v === undefined) return 'null';
+  if (Array.isArray(v) && v.some((x) => x && typeof x === 'object')) return `'${JSON.stringify(v).replace(/'/g, "''")}'::jsonb`;
   if (Array.isArray(v)) return `array[${v.map(lit).join(',')}]::text[]`;
   if (typeof v === 'number') return String(v);
   return `'${String(v).replace(/'/g, "''")}'`;

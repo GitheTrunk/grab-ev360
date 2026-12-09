@@ -14,7 +14,7 @@ export interface Store {
 }
 
 // Insert order respects foreign keys. Deletes run in reverse.
-const ORDER: Table[] = ['vehicle_types', 'dealers', 'plans', 'stations', 'service_centers', 'drivers', 'tradeins', 'offers', 'listings', 'service_bookings', 'events'];
+const ORDER: Table[] = ['vehicle_types', 'dealers', 'plans', 'stations', 'service_centers', 'drivers', 'tradeins', 'offers', 'listings', 'service_bookings', 'support_tickets', 'events'];
 
 /** Keeps everything in memory. Used locally and whenever Supabase keys are missing. */
 export class MemoryStore implements Store {
@@ -41,15 +41,15 @@ export class MemoryStore implements Store {
 }
 
 /** Reads and writes the Supabase tables in supabase/schema.sql with the service key (server only). */
-/** Service-center tables come from migration 002; the API keeps working without them. */
-const OPTIONAL = new Set<string>(['service_centers', 'service_bookings']);
+/** Tables from later migrations (002 service centers, 003 support); the API keeps working without them. */
+const OPTIONAL = new Set<string>(['service_centers', 'service_bookings', 'support_tickets']);
 
 export class SupabaseStore implements Store {
   readonly kind = 'supabase' as const;
   constructor(private sb: SupabaseClient) {}
 
   private fail(op: string, table: string, error: { message: string } | null): never {
-    const hint = OPTIONAL.has(table) ? ' Run supabase/migrations/002_service_centers.sql in the Supabase SQL Editor.' : '';
+    const hint = OPTIONAL.has(table) ? ' Run the SQL files in supabase/migrations/ in the Supabase SQL Editor.' : '';
     throw new Error(`Supabase ${op} on ${table} failed: ${error?.message}.${hint}`);
   }
   /** A table added by a later migration that this database does not have yet. */

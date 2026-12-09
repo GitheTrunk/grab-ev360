@@ -92,3 +92,28 @@ test('EV360 Care members get 10% off service', async () => {
   const d = await svc.bookService('drv_sokha', { centerId: 'sc_tukev', service: 'brakes', slot: 'Fri 9:00' });
   assert.equal(d.bookings[0].price, 16.2);
 });
+
+test('driver support: ask → Grab answers → driver follows up → resolved', async () => {
+  const svc = new Ev360Service(new MemoryStore());
+  let g = await svc.grabView();
+  assert.equal(g.kpis.support_open, 1, 'seed has one open ticket (Vanna)');
+
+  let d = await svc.openTicket('drv_sokha', { topic: 'payment', channel: 'chat', message: 'How is my daily payment taken?' });
+  const t = d.support.tickets[0];
+  assert.equal(t.status, 'open');
+  assert.equal(t.topic_name, 'Daily payment or my plan');
+  assert.equal(d.support.roadside, false, 'roadside needs Care');
+
+  g = await svc.replyTicket(t.id, { message: 'It comes from your Grab earnings each evening.' });
+  assert.equal(g.kpis.support_open, 1);
+  assert.equal(g.support.find((x) => x.id === t.id).status, 'answered');
+
+  d = await svc.driverReply('drv_sokha', t.id, { message: 'Thanks!' });
+  assert.equal(d.support.tickets[0].messages.length, 3);
+  assert.equal(d.support.tickets[0].status, 'open');
+
+  g = await svc.replyTicket(t.id, { resolve: true });
+  assert.equal(g.support.find((x) => x.id === t.id).status, 'resolved');
+  await assert.rejects(svc.openTicket('drv_sokha', { topic: 'nope', message: 'x' }));
+  await assert.rejects(svc.openTicket('drv_sokha', { topic: 'other', message: '' }));
+});

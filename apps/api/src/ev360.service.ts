@@ -2,7 +2,7 @@ import { BadRequestException, Inject, Injectable, NotFoundException } from '@nes
 import { randomUUID } from 'node:crypto';
 import {
   BASELINE, BookingStatus, CARE_SERVICE_DISCOUNT, DEMO_DEALER_ID, DEMO_DRIVER_ID, Driver, EventRow, Listing, Offer,
-  SERVICE_COMMISSION, SERVICE_MENU, ServiceBooking, VType,
+  SERVICE_COMMISSION, SERVICE_MENU, ServiceBooking, SUPPORT_HOTLINE, SUPPORT_TOPICS, SupportTicket, TicketChannel, VType,
 } from './seed.js';
 import { STORE, type Store } from './store.js';
 
@@ -17,6 +17,9 @@ const id = (prefix: string) => `${prefix}_${randomUUID().slice(0, 8)}`;
 const now = () => new Date().toISOString();
 const round2 = (n: number) => Math.round(n * 100) / 100;
 
+const topicName = (tid: string) => SUPPORT_TOPICS.find((x) => x.id === tid)?.name ?? tid;
+const CHANNELS: TicketChannel[] = ['chat', 'callback', 'roadside'];
+const byNewest = (a: SupportTicket, b: SupportTicket) => b.updated_at.localeCompare(a.updated_at);
 const serviceName = (sid: string) => SERVICE_MENU.find((m) => m.id === sid)?.name ?? sid;
 const BOOKING_FLOW: Record<BookingStatus, BookingStatus[]> = {
   requested: ['confirmed', 'cancelled'],
@@ -76,14 +79,14 @@ export class Ev360Service {
       this.store.all('service_centers'),
     ]);
     plans.sort((a, b) => a.sort - b.sort);
-    return { vehicle_types, dealers, plans, stations, service_centers, service_menu: SERVICE_MENU, care_discount: CARE_SERVICE_DISCOUNT };
+    return { vehicle_types, dealers, plans, stations, service_centers, service_menu: SERVICE_MENU, care_discount: CARE_SERVICE_DISCOUNT, support_topics: SUPPORT_TOPICS };
   }
 
   // ---------- Driver ----------
 
   async driverView(driverId: string) {
     const d = await this.driver(driverId);
-    const [types, dealers, tradeins, offers, listings, plans, centers, bookings] = await Promise.all([
+    const [types, dealers, tradeins, offers, listings, plans, centers, bookings, tickets] = await Promise.all([
       this.store.all('vehicle_types'),
       this.store.all('dealers'),
       this.store.all('tradeins'),
@@ -92,6 +95,7 @@ export class Ev360Service {
       this.store.all('plans'),
       this.store.all('service_centers'),
       this.store.all('service_bookings'),
+      this.store.all('support_tickets'),
     ]);
     const vt = types.find((t) => t.id === d.type)!;
     const dealerName = (dealerId: string) => dealers.find((x) => x.id === dealerId)?.name ?? 'Dealer';
@@ -131,7 +135,46 @@ export class Ev360Service {
         .filter((b) => b.driver_id === d.id)
         .map((b) => ({ ...b, center: centers.find((c) => c.id === b.center_id)?.name ?? 'Service center', service_name: serviceName(b.service) }))
         .sort((a, b) => b.created_at.localeCompare(a.created_at)),
+      support: {
+        hotline: SUPPORT_HOTLINE,
+        roadside: ['care', 'next', 'fleet'].includes(d.plan_id ?? ''),
+        tickets: tickets
+          .filter((x) => x.driver_id === d.id)
+          .sort(byNewest)
+          .map((x) => ({ ...x, topic_name: topicName(x.topic) })),
+      },
     };
+  }
+
+  // ---------- Driver support (call center) ----------
+
+  async openTicket(driverId: string, body: Record<string, unknown>) {
+    const d = await this.driver(driverId);
+    const topic = SUPPORT_TOPICS.find((x) => x.id === body.topic);
+    if (!topic) throw new BadRequestException('Pick a topic');
+    const channel = (body.channel ?? 'chat') as TicketChannel;
+    if (!CHANNELS.includes(channel)) throw new BadRequestException('channel must be chat, callback or roadside');
+    const message = text(body.message, 'message', 400);
+    const at = now();
+    const ticket: SupportTicket = {
+      id: id('st'), driver_id: d.id, topic: topic.id, channel, status: 'open', created_at: at, updated_at: at,
+      messages: [{ from: 'driver', text: message, at }],
+    };
+    await this.store.insert('support_tickets', ticket);
+    const how = { chat: 'messaged Grab support', callback: 'asked Grab support for a call back', roadside: 'requested roadside help' }[channel];
+    await this.log('driver', `${d.name} ${how}: ${topic.name}`);
+    return this.driverView(driverId);
+  }
+
+  async driverReply(driverId: string, ticketId: string, body: Record<string, unknown>) {
+    const d = await this.driver(driverId);
+    const t = (await this.store.all('support_tickets')).find((x) => x.id === ticketId && x.driver_id === d.id);
+    if (!t) throw new NotFoundException('Ticket not found');
+    const at = now();
+    await this.store.update('support_tickets', t.id, {
+      status: 'open', updated_at: at, messages: [...t.messages, { from: 'driver', text: text(body.message, 'message', 400), at }],
+    });
+    return this.driverView(driverId);
   }
 
   async setType(driverId: string, body: { type?: unknown }) {
@@ -397,14 +440,34 @@ export class Ev360Service {
 
   // ---------- Grab ----------
 
+  async replyTicket(ticketId: string, body: Record<string, unknown>) {
+    const t = (await this.store.all('support_tickets')).find((x) => x.id === ticketId);
+    if (!t) throw new NotFoundException('Ticket not found');
+    const resolve = body.resolve === true;
+    const msg = typeof body.message === 'string' && body.message.trim() ? text(body.message, 'message', 400) : null;
+    if (!msg && !resolve) throw new BadRequestException('Write a reply or resolve the ticket');
+    const at = now();
+    await this.store.update('support_tickets', t.id, {
+      status: resolve ? 'resolved' : 'answered',
+      updated_at: at,
+      messages: msg ? [...t.messages, { from: 'agent', text: msg, at }] : t.messages,
+    });
+    const drv = (await this.store.all('drivers')).find((x) => x.id === t.driver_id);
+    await this.log('grab', `Grab support ${msg ? 'answered' : 'closed'} ${drv?.name ?? 'a driver'}'s question about ${topicName(t.topic).toLowerCase()}${msg && resolve ? ' and closed it' : ''}`);
+    return this.grabView();
+  }
+
   async grabView() {
-    const [drivers, offers, listings, events, dealers, bookings] = await Promise.all([
+    const [drivers, offers, listings, events, dealers, bookings, tickets, types, plans] = await Promise.all([
       this.store.all('drivers'),
       this.store.all('offers'),
       this.store.all('listings'),
       this.store.all('events'),
       this.store.all('dealers'),
       this.store.all('service_bookings'),
+      this.store.all('support_tickets'),
+      this.store.all('vehicle_types'),
+      this.store.all('plans'),
     ]);
     const dealerName = (dealerId: string) => dealers.find((x) => x.id === dealerId)?.name ?? 'Dealer';
     const liveSwitches = offers.filter((o) => o.status === 'accepted' && !o.id.startsWith('off_seed')).length;
@@ -429,7 +492,23 @@ export class Ev360Service {
         co2_tonnes: Math.round(switched * BASELINE.co2_tonnes_per_switch),
         services_open: bookings.filter((b) => ['requested', 'confirmed', 'in_progress'].includes(b.status)).length,
         services_done: bookings.filter((b) => b.status === 'done').length,
+        support_open: tickets.filter((x) => x.status === 'open').length,
       },
+      support: tickets
+        .sort((a, b) => (a.status === 'resolved' ? 1 : 0) - (b.status === 'resolved' ? 1 : 0) || byNewest(a, b))
+        .slice(0, 12)
+        .map((x) => {
+          const drv = drivers.find((d) => d.id === x.driver_id);
+          const ev = drv && ['switched', 'paying', 'owner'].includes(drv.stage);
+          return {
+            ...x,
+            topic_name: topicName(x.topic),
+            driver: drv?.name ?? 'Driver',
+            vehicle: drv ? (ev ? types.find((v) => v.id === drv.type)?.ev_model ?? drv.type : drv.stage === 'trial' || drv.stage === 'offers' ? `Trial ${types.find((v) => v.id === drv.type)?.ev_model ?? ''}`.trim() : `${drv.old_year} ${drv.old_vehicle}`) : '',
+            stage: drv?.stage ?? null,
+            plan: plans.find((p) => p.id === drv?.plan_id)?.name ?? null,
+          };
+        }),
       revenue: {
         referral,
         care_daily: Math.round(drivers.filter((d) => d.stage === 'paying').reduce((s, d) => s + d.paid_days * CARE_FEE_DAY, 0)),

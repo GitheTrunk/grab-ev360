@@ -37,6 +37,7 @@ cd apps/web && npm install && npm run dev
 1. Create a project at [supabase.com](https://supabase.com) (free plan, region Singapore).
 2. Open **SQL Editor → New query**, paste `supabase/schema.sql`, press **Run**.
 3. Do the same with `supabase/seed.sql` (or press **Reset demo** in the app later).
+   Upgrading an existing database? Run the files in `supabase/migrations/` in order (each is safe to re-run), then press **Reset demo**.
 4. In **Project Settings → API**, note the **Project URL** and the **service_role** key. Keep the service key secret: it only goes into Vercel.
 
 Row Level Security is on with no policies, so the public anon key can’t read or change anything. Only the API can.
@@ -69,11 +70,12 @@ Row Level Security is on with no policies, so the public anon key can’t read o
 | GET | `/health`, `/catalog` | Store type; vehicle types, dealers, plans, stations |
 | POST | `/demo/reset` | Restore the starting data |
 | GET | `/drivers/:id` | Driver screen data (savings, offers, plan, marketplace) |
-| POST | `/drivers/:id/type` · `/trial` · `/offers/:offerId/accept` · `/handover` · `/plan` · `/payoff` · `/resell` · `/listings/:listingId/reserve` | Driver actions |
+| POST | `/drivers/:id/type` · `/trial` · `/offers/:offerId/accept` · `/handover` · `/plan` · `/payoff` · `/resell` · `/listings/:listingId/reserve` · `/service` · `/service/:bookingId/cancel` · `/support` · `/support/:ticketId/message` | Driver actions (incl. service bookings and support questions) |
 | GET | `/dealers/:id` | Dealer portal data |
-| POST | `/dealers/:id/offers` · `/listings` · `/listings/:listingId/sold` | Dealer actions |
-| GET | `/grab` | Funnel, KPIs, revenue, certification queue, activity |
+| POST | `/dealers/:id/offers` · `/listings` · `/listings/:listingId/sold` · `/service/:bookingId/status` | Dealer actions (incl. service bookings) |
+| GET | `/grab` | Funnel, KPIs, revenue, certification queue, driver support inbox, activity |
 | POST | `/grab/listings/:listingId/certify` | Approve (`{"approve":true}`) or reject a listing |
+| POST | `/grab/support/:ticketId/reply` | Answer a driver (`{"message":"…"}`) and/or close it (`{"resolve":true}`) |
 
 After changing `apps/api/src/seed.ts`, run `npm run seed:sql` in `apps/api` to regenerate `supabase/seed.sql`.
 

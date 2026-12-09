@@ -134,6 +134,21 @@ export interface ServiceBooking {
   created_at: string;
 }
 
+export type TicketStatus = 'open' | 'answered' | 'resolved';
+export type TicketChannel = 'chat' | 'callback' | 'roadside';
+export interface TicketMessage { from: 'driver' | 'agent'; text: string; at: string }
+
+export interface SupportTicket {
+  id: string;
+  driver_id: string;
+  topic: string; // id from SUPPORT_TOPICS
+  channel: TicketChannel;
+  status: TicketStatus;
+  messages: TicketMessage[];
+  created_at: string;
+  updated_at: string;
+}
+
 export interface EventRow {
   id: string;
   created_at: string;
@@ -152,6 +167,7 @@ export interface Db {
   plans: Plan[];
   service_centers: ServiceCenter[];
   service_bookings: ServiceBooking[];
+  support_tickets: SupportTicket[];
   events: EventRow[];
 }
 
@@ -166,6 +182,18 @@ export const SERVICE_MENU: { id: string; name: string; price: Record<VType, numb
 ];
 export const CARE_SERVICE_DISCOUNT = 0.1; // EV360 Care members get 10% off at partner centers
 export const SERVICE_COMMISSION = 0.1; // Grab earns 10% of each completed booking
+
+// Driver support (call center). Hotline number is a placeholder for the demo.
+export const SUPPORT_HOTLINE = '1800 EV 360';
+export const SUPPORT_TOPICS: { id: string; name: string }[] = [
+  { id: 'battery', name: 'Battery or range' },
+  { id: 'charging', name: 'Charging or payment at a station' },
+  { id: 'payment', name: 'Daily payment or my plan' },
+  { id: 'accident', name: 'Accident or breakdown' },
+  { id: 'vehicle', name: 'Vehicle problem' },
+  { id: 'trial', name: 'Free trial or dealer offer' },
+  { id: 'other', name: 'Something else' },
+];
 
 // Driver used in the live demo story.
 export const DEMO_DRIVER_ID = 'drv_sokha';
@@ -248,6 +276,19 @@ export function seed(): Db {
       { id: 'sb_seed_1', driver_id: 'drv_vanna', center_id: 'sc_onion', service: 'battery', type: '3W', slot: 'Thu 8:00', note: 'Trial EV, check before day 14', price: 0, status: 'requested', created_at: ago(70) },
       { id: 'sb_seed_2', driver_id: 'drv_dara', center_id: 'sc_motohub', service: 'general', type: '2W', slot: 'Mon 9:00', note: null, price: 7.2, status: 'done', created_at: ago(60 * 26) },
       { id: 'sb_seed_3', driver_id: 'drv_srey', center_id: 'sc_byd', service: 'brakes', type: '4W', slot: 'Fri 10:00', note: 'Squeak from front brakes', price: 60, status: 'confirmed', created_at: ago(60 * 5) },
+    ],
+    support_tickets: [
+      {
+        id: 'st_seed_1', driver_id: 'drv_vanna', topic: 'trial', channel: 'chat', status: 'open', created_at: ago(25), updated_at: ago(25),
+        messages: [{ from: 'driver', text: 'If I don’t like the trial EV, how do I give it back?', at: ago(25) }],
+      },
+      {
+        id: 'st_seed_2', driver_id: 'drv_dara', topic: 'charging', channel: 'callback', status: 'resolved', created_at: ago(60 * 20), updated_at: ago(60 * 19),
+        messages: [
+          { from: 'driver', text: 'KHQR payment failed at the swap station but money left my account.', at: ago(60 * 20) },
+          { from: 'agent', text: 'We called you back and refunded $1.50 to your Grab wallet. Sorry for the trouble.', at: ago(60 * 19) },
+        ],
+      },
     ],
     events: [
       { id: 'ev_1', created_at: ago(40), actor: 'dealer', text: 'Tuk EV Center posted a 2022 ONiON T1 for certification' },

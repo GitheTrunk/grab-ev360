@@ -93,6 +93,18 @@ export class DriverController {
     return this.svc.cancelService(id, bookingId);
   }
 
+  @Post('support')
+  @HttpCode(200)
+  support(@Param('id') id: string, @Body() body: Record<string, unknown>) {
+    return this.svc.openTicket(id, body ?? {});
+  }
+
+  @Post('support/:ticketId/message')
+  @HttpCode(200)
+  supportMessage(@Param('id') id: string, @Param('ticketId') ticketId: string, @Body() body: Record<string, unknown>) {
+    return this.svc.driverReply(id, ticketId, body ?? {});
+  }
+
   @Post('listings/:listingId/reserve')
   @HttpCode(200)
   reserve(@Param('id') id: string, @Param('listingId') listingId: string) {
@@ -141,6 +153,12 @@ export class GrabController {
   @Get()
   view() {
     return this.svc.grabView();
+  }
+
+  @Post('support/:ticketId/reply')
+  @HttpCode(200)
+  reply(@Param('ticketId') ticketId: string, @Body() body: Record<string, unknown>) {
+    return this.svc.replyTicket(ticketId, body ?? {});
   }
 
   @Post('listings/:listingId/certify')
