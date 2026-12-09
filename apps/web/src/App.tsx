@@ -2,6 +2,7 @@ import { useState } from 'react';
 import { Navigate, NavLink, Route, Routes } from 'react-router-dom';
 import { api } from './api';
 import { useLive } from './hooks';
+import { useLang, useT } from './i18n';
 import { cx } from './ui';
 import DriverApp from './driver/DriverApp';
 import DealerPortal from './dealer/DealerPortal';
@@ -16,6 +17,8 @@ const ROLES = [
 ];
 
 export default function App() {
+  const t = useT();
+  const { lang, setLang } = useLang();
   const health = useLive(() => api.health(), [], 15000);
   const [resetting, setResetting] = useState(false);
   const [resetKey, setResetKey] = useState(0);
@@ -41,10 +44,10 @@ export default function App() {
             </span>
             <div className="leading-tight">
               <div className="font-bold">Grab EV360</div>
-              <div className="text-xs text-mut">Showcase · no login</div>
+              <div className="text-xs text-mut">{t('Showcase · no login')}</div>
             </div>
           </div>
-          <nav className="flex flex-1 gap-1 rounded-xl bg-paper p-1" aria-label="View as">
+          <nav className="flex flex-1 gap-1 rounded-xl bg-paper p-1" aria-label={t('View as')}>
             {ROLES.map((r) => (
               <NavLink
                 key={r.to}
@@ -53,22 +56,26 @@ export default function App() {
                   cx('flex-1 rounded-lg px-3 py-1.5 text-center text-sm leading-tight transition', isActive ? 'bg-white font-semibold shadow-sm' : 'text-mut hover:text-ink')
                 }
               >
-                <div>{r.label}</div>
-                <div className="hidden text-[11px] font-normal text-mut sm:block">{r.sub}</div>
+                <div>{t(r.label)}</div>
+                <div className="hidden text-[11px] font-normal text-mut sm:block">{t(r.sub)}</div>
               </NavLink>
             ))}
           </nav>
           <div className="flex items-center gap-2">
+            <div className="flex rounded-lg border border-line p-0.5 text-sm font-semibold" role="group" aria-label="Language / ភាសា">
+              <button onClick={() => setLang('en')} aria-pressed={lang === 'en'} className={cx('rounded-md px-2.5 py-1.5', lang === 'en' ? 'bg-grab text-white' : 'text-mut hover:text-ink')}>EN</button>
+              <button onClick={() => setLang('km')} aria-pressed={lang === 'km'} className={cx('rounded-md px-2.5 py-1.5', lang === 'km' ? 'bg-grab text-white' : 'text-mut hover:text-ink')}>ខ្មែរ</button>
+            </div>
             <button onClick={() => setGuide((g) => !g)} className="rounded-lg border border-line px-3 py-2 text-sm font-semibold hover:bg-paper">
-              {guide ? 'Hide' : 'Show'} demo story
+              {guide ? t('Hide demo story') : t('Show demo story')}
             </button>
             <button onClick={reset} disabled={resetting} className="rounded-lg bg-ink px-3 py-2 text-sm font-semibold text-white hover:bg-black">
-              {resetting ? 'Resetting…' : 'Reset demo'}
+              {resetting ? t('Resetting…') : t('Reset demo')}
             </button>
           </div>
         </div>
         {health.error && (
-          <div className="bg-[#fde8e2] px-4 py-1.5 text-center text-sm text-alert">Can’t reach the API: {health.error}</div>
+          <div className="bg-[#fde8e2] px-4 py-1.5 text-center text-sm text-alert">{t('Can’t reach the API:')} {t(health.error)}</div>
         )}
       </header>
 
@@ -87,7 +94,7 @@ export default function App() {
       </main>
 
       <footer className="pb-8 text-center text-xs text-mut">
-        Grab EV360 · Techpreneur 2.0 × Grab · Sample data and illustrative prices · Data store: {health.data?.store ?? '…'}
+        Grab EV360 · Techpreneur 2.0 × Grab · {t('Sample data and illustrative prices')} · {t('Data store')}: {health.data?.store ?? '…'}
       </footer>
     </div>
   );

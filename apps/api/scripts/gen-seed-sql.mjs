@@ -2,7 +2,7 @@
 import { writeFileSync } from 'node:fs';
 import { seed } from '../dist/seed.js';
 
-const order = ['vehicle_types', 'dealers', 'plans', 'stations', 'drivers', 'tradeins', 'offers', 'listings', 'events'];
+const order = ['vehicle_types', 'dealers', 'plans', 'stations', 'service_centers', 'drivers', 'tradeins', 'offers', 'listings', 'service_bookings', 'events'];
 const lit = (v) => {
   if (v === null || v === undefined) return 'null';
   if (Array.isArray(v)) return `array[${v.map(lit).join(',')}]::text[]`;

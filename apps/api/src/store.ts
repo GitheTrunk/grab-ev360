@@ -14,7 +14,7 @@ export interface Store {
 }
 
 // Insert order respects foreign keys. Deletes run in reverse.
-const ORDER: Table[] = ['vehicle_types', 'dealers', 'plans', 'stations', 'drivers', 'tradeins', 'offers', 'listings', 'events'];
+const ORDER: Table[] = ['vehicle_types', 'dealers', 'plans', 'stations', 'service_centers', 'drivers', 'tradeins', 'offers', 'listings', 'service_bookings', 'events'];
 
 /** Keeps everything in memory. Used locally and whenever Supabase keys are missing. */
 export class MemoryStore implements Store {
@@ -41,15 +41,24 @@ export class MemoryStore implements Store {
 }
 
 /** Reads and writes the Supabase tables in supabase/schema.sql with the service key (server only). */
+/** Service-center tables come from migration 002; the API keeps working without them. */
+const OPTIONAL = new Set<string>(['service_centers', 'service_bookings']);
+
 export class SupabaseStore implements Store {
   readonly kind = 'supabase' as const;
   constructor(private sb: SupabaseClient) {}
 
   private fail(op: string, table: string, error: { message: string } | null): never {
-    throw new Error(`Supabase ${op} on ${table} failed: ${error?.message}`);
+    const hint = OPTIONAL.has(table) ? ' Run supabase/migrations/002_service_centers.sql in the Supabase SQL Editor.' : '';
+    throw new Error(`Supabase ${op} on ${table} failed: ${error?.message}.${hint}`);
+  }
+  /** A table added by a later migration that this database does not have yet. */
+  private missing(table: string, error: { code?: string; message: string } | null) {
+    return OPTIONAL.has(table) && !!error && (error.code === 'PGRST205' || error.code === '42P01' || /does not exist|schema cache/i.test(error.message));
   }
   async all<T extends Table>(table: T) {
     const { data, error } = await this.sb.from(table).select('*');
+    if (this.missing(table, error)) return [] as unknown as Db[T];
     if (error) this.fail('select', table, error);
     return data as Db[T];
   }
@@ -66,12 +75,14 @@ export class SupabaseStore implements Store {
   async reset() {
     for (const t of [...ORDER].reverse()) {
       const { error } = await this.sb.from(t).delete().neq('id', '');
+      if (this.missing(t, error)) continue;
       if (error) this.fail('delete', t, error);
     }
     const db = seed();
     for (const t of ORDER) {
       if (!db[t].length) continue;
       const { error } = await this.sb.from(t).insert(db[t] as never);
+      if (this.missing(t, error)) continue;
       if (error) this.fail('insert', t, error);
     }
   }

@@ -58,3 +58,37 @@ test('offers above the 30% limit are refused', async () => {
   assert.equal(o.affordable, false);
   await assert.rejects(() => svc.acceptOffer('drv_sokha', o.id), /30%/);
 });
+
+test('service center: driver books, dealer confirms, starts and finishes', async () => {
+  const svc = new Ev360Service(new MemoryStore());
+  await assert.rejects(() => svc.bookService('drv_sokha', { centerId: 'sc_onion', service: 'general', slot: 'Thu 9:00' }), /once you have an EV/);
+
+  await svc.startTrial('drv_sokha');
+  await assert.rejects(() => svc.bookService('drv_sokha', { centerId: 'sc_byd', service: 'general', slot: 'Thu 9:00' }), /does not service/);
+  let d = await svc.bookService('drv_sokha', { centerId: 'sc_onion', service: 'general', slot: 'Thu 9:00', note: 'Rattle at the back' });
+  const b = d.bookings[0];
+  assert.equal(b.status, 'requested');
+  assert.equal(b.price, 12);
+
+  let dl = await svc.dealerView('dlr_onion');
+  assert.ok(dl.bookings.some((x) => x.id === b.id && x.driver === 'Sokha'));
+  await assert.rejects(() => svc.setBookingStatus('dlr_onion', b.id, { status: 'done' }), /Can't move/);
+  await svc.setBookingStatus('dlr_onion', b.id, { status: 'confirmed' });
+  await svc.setBookingStatus('dlr_onion', b.id, { status: 'in_progress' });
+  dl = await svc.setBookingStatus('dlr_onion', b.id, { status: 'done' });
+  assert.equal(dl.fees_owed.service, 1.2);
+
+  const g = await svc.grabView();
+  assert.equal(g.revenue.service, 1.2 + 0.72);
+  await assert.rejects(() => svc.setBookingStatus('dlr_tukev', b.id, { status: 'cancelled' }), /not found/);
+});
+
+test('EV360 Care members get 10% off service', async () => {
+  const svc = new Ev360Service(new MemoryStore());
+  await svc.startTrial('drv_sokha');
+  const o = (await svc.driverView('drv_sokha')).offers[0];
+  await svc.acceptOffer('drv_sokha', o.id);
+  await svc.handover('drv_sokha', { slot: 'Thu 9:00' });
+  const d = await svc.bookService('drv_sokha', { centerId: 'sc_tukev', service: 'brakes', slot: 'Fri 9:00' });
+  assert.equal(d.bookings[0].price, 16.2);
+});

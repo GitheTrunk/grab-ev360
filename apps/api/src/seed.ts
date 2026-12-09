@@ -106,6 +106,34 @@ export interface Plan {
   sort: number;
 }
 
+export interface ServiceCenter {
+  id: string;
+  dealer_id: string;
+  name: string;
+  area: string;
+  types: VType[];
+  services: string[]; // ids from SERVICE_MENU
+  x: number; // position on the demo map, 0 to 100
+  y: number;
+  rating: number;
+  hours: string;
+}
+
+export type BookingStatus = 'requested' | 'confirmed' | 'in_progress' | 'done' | 'cancelled';
+
+export interface ServiceBooking {
+  id: string;
+  driver_id: string;
+  center_id: string;
+  service: string; // id from SERVICE_MENU
+  type: VType;
+  slot: string;
+  note: string | null;
+  price: number;
+  status: BookingStatus;
+  created_at: string;
+}
+
 export interface EventRow {
   id: string;
   created_at: string;
@@ -122,10 +150,22 @@ export interface Db {
   listings: Listing[];
   stations: Station[];
   plans: Plan[];
+  service_centers: ServiceCenter[];
+  service_bookings: ServiceBooking[];
   events: EventRow[];
 }
 
 export type Table = keyof Db;
+
+// What a service center can do, with list prices per vehicle type (USD). Illustrative.
+export const SERVICE_MENU: { id: string; name: string; price: Record<VType, number>; minutes: number }[] = [
+  { id: 'battery', name: 'Battery health check', price: { '2W': 0, '3W': 0, '4W': 0 }, minutes: 20 },
+  { id: 'general', name: 'General service', price: { '2W': 8, '3W': 12, '4W': 35 }, minutes: 60 },
+  { id: 'brakes', name: 'Brakes and tyres', price: { '2W': 10, '3W': 18, '4W': 60 }, minutes: 45 },
+  { id: 'repair', name: 'Accident repair (inspection)', price: { '2W': 5, '3W': 5, '4W': 15 }, minutes: 30 },
+];
+export const CARE_SERVICE_DISCOUNT = 0.1; // EV360 Care members get 10% off at partner centers
+export const SERVICE_COMMISSION = 0.1; // Grab earns 10% of each completed booking
 
 // Driver used in the live demo story.
 export const DEMO_DRIVER_ID = 'drv_sokha';
@@ -195,6 +235,19 @@ export function seed(): Db {
       { id: 'care', sort: 2, name: 'EV360 Care', steps: 'Steps 5–7 · Experience', audience: 'Drivers paying off their EV', gets: ['Daily installments from Grab earnings, capped at 30%', 'Charging map with KHQR payment', 'Maintenance booking', 'Insurance and accident help'], driver_pays: '$0.25 a day', grab_earns: 'Daily fee plus partner commissions on charging, insurance and repairs', example: 'Over 24 months Grab earns $156 in fees and $72 from partners.' },
       { id: 'next', sort: 3, name: 'EV360 Next', steps: 'Steps 8–9 · Post-experience', audience: 'Drivers who paid off their EV', gets: ['Battery health certificate from trip data', 'Upgrade offers', 'Listing on the used EV marketplace', '$20 bonus per friend referred'], driver_pays: 'Nothing', grab_earns: 'Dealer fee on each resale or upgrade', example: 'Sokha’s old tuk-tuk resells for $2,800. The dealer pays Grab $50.' },
       { id: 'fleet', sort: 4, name: 'EV360 Fleet', steps: 'All steps · Fleet owners', audience: 'Owners renting vehicles to Grab drivers', gets: ['Dashboard: location, battery and payments per vehicle', 'Bulk charging deals', 'Fleet maintenance'], driver_pays: '$8 per vehicle a month (owner)', grab_earns: 'Monthly fee per vehicle plus partner commissions', example: 'Mr. Dara runs 20 tuk-tuks and pays Grab $1,920 a year.' },
+    ],
+    service_centers: [
+      { id: 'sc_onion', dealer_id: 'dlr_onion', name: 'ONiON Service Toul Kork', area: 'Toul Kork', types: ['3W'], services: ['battery', 'general', 'brakes', 'repair'], x: 34, y: 30, rating: 4.8, hours: '7:00–19:00' },
+      { id: 'sc_tukev', dealer_id: 'dlr_tukev', name: 'Tuk EV Center Workshop', area: 'Sen Sok', types: ['3W'], services: ['battery', 'general', 'brakes'], x: 22, y: 18, rating: 4.5, hours: '7:30–18:00' },
+      { id: 'sc_motohub', dealer_id: 'dlr_motohub', name: 'Moto Hub Service BKK1', area: 'BKK1', types: ['2W'], services: ['battery', 'general', 'brakes', 'repair'], x: 55, y: 58, rating: 4.6, hours: '7:00–20:00' },
+      { id: 'sc_green', dealer_id: 'dlr_green', name: 'GreenRide Garage', area: 'Chbar Ampov', types: ['2W'], services: ['battery', 'general'], x: 80, y: 66, rating: 4.3, hours: '8:00–18:00' },
+      { id: 'sc_byd', dealer_id: 'dlr_byd', name: 'BYD Service Centre', area: 'Daun Penh', types: ['4W'], services: ['battery', 'general', 'brakes', 'repair'], x: 62, y: 36, rating: 4.9, hours: '8:00–17:30' },
+      { id: 'sc_city', dealer_id: 'dlr_city', name: 'City EV Auto Care', area: 'Chamkar Mon', types: ['4W'], services: ['battery', 'general', 'brakes'], x: 66, y: 70, rating: 4.4, hours: '8:00–18:00' },
+    ],
+    service_bookings: [
+      { id: 'sb_seed_1', driver_id: 'drv_vanna', center_id: 'sc_onion', service: 'battery', type: '3W', slot: 'Thu 8:00', note: 'Trial EV, check before day 14', price: 0, status: 'requested', created_at: ago(70) },
+      { id: 'sb_seed_2', driver_id: 'drv_dara', center_id: 'sc_motohub', service: 'general', type: '2W', slot: 'Mon 9:00', note: null, price: 7.2, status: 'done', created_at: ago(60 * 26) },
+      { id: 'sb_seed_3', driver_id: 'drv_srey', center_id: 'sc_byd', service: 'brakes', type: '4W', slot: 'Fri 10:00', note: 'Squeak from front brakes', price: 60, status: 'confirmed', created_at: ago(60 * 5) },
     ],
     events: [
       { id: 'ev_1', created_at: ago(40), actor: 'dealer', text: 'Tuk EV Center posted a 2022 ONiON T1 for certification' },

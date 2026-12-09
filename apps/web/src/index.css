@@ -1,7 +1,7 @@
 @import "tailwindcss";
 
 @theme {
-  --font-sans: Inter, ui-sans-serif, system-ui, sans-serif;
+  --font-sans: Inter, "Noto Sans Khmer", ui-sans-serif, system-ui, sans-serif;
   --color-grab: #00b14f;
   --color-grab-dark: #00803a;
   --color-grab-light: #e6f7ee;

@@ -1,6 +1,9 @@
 import { BadRequestException, Inject, Injectable, NotFoundException } from '@nestjs/common';
 import { randomUUID } from 'node:crypto';
-import { BASELINE, DEMO_DEALER_ID, DEMO_DRIVER_ID, Driver, EventRow, Listing, Offer, VType } from './seed.js';
+import {
+  BASELINE, BookingStatus, CARE_SERVICE_DISCOUNT, DEMO_DEALER_ID, DEMO_DRIVER_ID, Driver, EventRow, Listing, Offer,
+  SERVICE_COMMISSION, SERVICE_MENU, ServiceBooking, VType,
+} from './seed.js';
 import { STORE, type Store } from './store.js';
 
 const WORK_DAYS_PER_MONTH = 26;
@@ -13,6 +16,15 @@ const TYPES: VType[] = ['2W', '3W', '4W'];
 const id = (prefix: string) => `${prefix}_${randomUUID().slice(0, 8)}`;
 const now = () => new Date().toISOString();
 const round2 = (n: number) => Math.round(n * 100) / 100;
+
+const serviceName = (sid: string) => SERVICE_MENU.find((m) => m.id === sid)?.name ?? sid;
+const BOOKING_FLOW: Record<BookingStatus, BookingStatus[]> = {
+  requested: ['confirmed', 'cancelled'],
+  confirmed: ['in_progress', 'cancelled'],
+  in_progress: ['done'],
+  done: [],
+  cancelled: [],
+};
 
 export const dailyPayment = (o: Pick<Offer, 'price' | 'tradein_value' | 'months'>) =>
   round2((o.price - o.tradein_value) / (o.months * WORK_DAYS_PER_MONTH));
@@ -56,27 +68,30 @@ export class Ev360Service {
   // ---------- Catalog ----------
 
   async catalog() {
-    const [vehicle_types, dealers, plans, stations] = await Promise.all([
+    const [vehicle_types, dealers, plans, stations, service_centers] = await Promise.all([
       this.store.all('vehicle_types'),
       this.store.all('dealers'),
       this.store.all('plans'),
       this.store.all('stations'),
+      this.store.all('service_centers'),
     ]);
     plans.sort((a, b) => a.sort - b.sort);
-    return { vehicle_types, dealers, plans, stations };
+    return { vehicle_types, dealers, plans, stations, service_centers, service_menu: SERVICE_MENU, care_discount: CARE_SERVICE_DISCOUNT };
   }
 
   // ---------- Driver ----------
 
   async driverView(driverId: string) {
     const d = await this.driver(driverId);
-    const [types, dealers, tradeins, offers, listings, plans] = await Promise.all([
+    const [types, dealers, tradeins, offers, listings, plans, centers, bookings] = await Promise.all([
       this.store.all('vehicle_types'),
       this.store.all('dealers'),
       this.store.all('tradeins'),
       this.store.all('offers'),
       this.store.all('listings'),
       this.store.all('plans'),
+      this.store.all('service_centers'),
+      this.store.all('service_bookings'),
     ]);
     const vt = types.find((t) => t.id === d.type)!;
     const dealerName = (dealerId: string) => dealers.find((x) => x.id === dealerId)?.name ?? 'Dealer';
@@ -111,6 +126,11 @@ export class Ev360Service {
         }))
         .sort((a, b) => a.price - b.price),
       my_listing: listings.find((l) => l.seller_id === d.id) ?? null,
+      can_book_service: d.stage !== 'interested',
+      bookings: bookings
+        .filter((b) => b.driver_id === d.id)
+        .map((b) => ({ ...b, center: centers.find((c) => c.id === b.center_id)?.name ?? 'Service center', service_name: serviceName(b.service) }))
+        .sort((a, b) => b.created_at.localeCompare(a.created_at)),
     };
   }
 
@@ -220,20 +240,54 @@ export class Ev360Service {
     return this.driverView(driverId);
   }
 
+  async bookService(driverId: string, body: Record<string, unknown>) {
+    const d = await this.driver(driverId);
+    if (d.stage === 'interested') throw new BadRequestException('Service booking opens once you have an EV (trial or owned)');
+    const center = (await this.store.all('service_centers')).find((c) => c.id === body.centerId);
+    if (!center) throw new BadRequestException('Unknown service center');
+    if (!center.types.includes(d.type)) throw new BadRequestException(`${center.name} does not service ${d.type} vehicles`);
+    const item = SERVICE_MENU.find((m) => m.id === body.service);
+    if (!item || !center.services.includes(item.id)) throw new BadRequestException('This center does not offer that service');
+    const slot = text(body.slot, 'slot', 20);
+    const note = typeof body.note === 'string' && body.note.trim() ? body.note.trim().slice(0, 140) : null;
+    const care = d.plan_id === 'care';
+    const price = round2(item.price[d.type] * (care ? 1 - CARE_SERVICE_DISCOUNT : 1));
+    const booking: ServiceBooking = {
+      id: id('sb'), driver_id: d.id, center_id: center.id, service: item.id, type: d.type, slot, note, price, status: 'requested', created_at: now(),
+    };
+    await this.store.insert('service_bookings', booking);
+    await this.log('driver', `${d.name} booked ${item.name} at ${center.name} for ${slot}${price ? ` ($${price.toFixed(2)}${care ? ', Care discount' : ''})` : ' (free)'}`);
+    return this.driverView(driverId);
+  }
+
+  async cancelService(driverId: string, bookingId: string) {
+    const d = await this.driver(driverId);
+    const b = (await this.store.all('service_bookings')).find((x) => x.id === bookingId && x.driver_id === d.id);
+    if (!b) throw new NotFoundException('Booking not found');
+    if (!BOOKING_FLOW[b.status].includes('cancelled')) throw new BadRequestException('This booking can no longer be cancelled');
+    await this.store.update('service_bookings', b.id, { status: 'cancelled' });
+    await this.log('driver', `${d.name} cancelled ${serviceName(b.service)} on ${b.slot}`);
+    return this.driverView(driverId);
+  }
+
   // ---------- Dealer ----------
 
   async dealerView(dealerId: string) {
-    const [dealers, drivers, tradeins, offers, listings, types] = await Promise.all([
+    const [dealers, drivers, tradeins, offers, listings, types, centers, bookings] = await Promise.all([
       this.store.all('dealers'),
       this.store.all('drivers'),
       this.store.all('tradeins'),
       this.store.all('offers'),
       this.store.all('listings'),
       this.store.all('vehicle_types'),
+      this.store.all('service_centers'),
+      this.store.all('service_bookings'),
     ]);
     const dealer = dealers.find((x) => x.id === dealerId);
     if (!dealer) throw new NotFoundException('Dealer not found');
     const mine = offers.filter((o) => o.dealer_id === dealer.id);
+    const center = centers.find((c) => c.dealer_id === dealer.id);
+    const myBookings = bookings.filter((b) => center && b.center_id === center.id);
     const driverName = (driverId: string | null) => drivers.find((x) => x.id === driverId)?.name ?? null;
     return {
       dealer,
@@ -266,7 +320,15 @@ export class Ev360Service {
       fees_owed: {
         referral: mine.filter((o) => o.status === 'accepted').reduce((s, o) => s + Math.round(o.price * REFERRAL_RATE), 0),
         resale: listings.filter((l) => l.dealer_id === dealer.id && l.status === 'sold').length * RESALE_FEE,
+        service: round2(myBookings.filter((b) => b.status === 'done').reduce((s, b) => s + b.price * SERVICE_COMMISSION, 0)),
       },
+      service_center: center ?? null,
+      bookings: myBookings
+        .map((b) => {
+          const drv = drivers.find((x) => x.id === b.driver_id);
+          return { ...b, driver: drv?.name ?? 'Driver', vehicle: drv ? (drv.stage === 'trial' ? 'Trial EV' : types.find((t) => t.id === drv.type)?.ev_model) : null, service_name: serviceName(b.service), next: BOOKING_FLOW[b.status] };
+        })
+        .sort((a, b) => b.created_at.localeCompare(a.created_at)),
     };
   }
 
@@ -317,15 +379,32 @@ export class Ev360Service {
     return this.dealerView(dealerId);
   }
 
+  async setBookingStatus(dealerId: string, bookingId: string, body: { status?: unknown }) {
+    const center = (await this.store.all('service_centers')).find((c) => c.dealer_id === dealerId);
+    const b = (await this.store.all('service_bookings')).find((x) => x.id === bookingId && x.center_id === center?.id);
+    if (!center || !b) throw new NotFoundException('Booking not found');
+    const next = body.status as BookingStatus;
+    if (!BOOKING_FLOW[b.status].includes(next)) throw new BadRequestException(`Can't move a ${b.status} booking to ${String(next)}`);
+    await this.store.update('service_bookings', b.id, { status: next });
+    const drv = (await this.store.all('drivers')).find((x) => x.id === b.driver_id);
+    const label = { confirmed: 'confirmed', in_progress: 'started', done: 'finished', cancelled: 'declined', requested: 'reopened' }[next];
+    await this.log('dealer', `${center.name} ${label} ${drv?.name ?? 'a driver'}'s ${serviceName(b.service)}`);
+    if (next === 'done' && b.price > 0) {
+      await this.log('grab', `Service commission: Grab earns $${(b.price * SERVICE_COMMISSION).toFixed(2)} from ${center.name}`);
+    }
+    return this.dealerView(dealerId);
+  }
+
   // ---------- Grab ----------
 
   async grabView() {
-    const [drivers, offers, listings, events, dealers] = await Promise.all([
+    const [drivers, offers, listings, events, dealers, bookings] = await Promise.all([
       this.store.all('drivers'),
       this.store.all('offers'),
       this.store.all('listings'),
       this.store.all('events'),
       this.store.all('dealers'),
+      this.store.all('service_bookings'),
     ]);
     const dealerName = (dealerId: string) => dealers.find((x) => x.id === dealerId)?.name ?? 'Dealer';
     const liveSwitches = offers.filter((o) => o.status === 'accepted' && !o.id.startsWith('off_seed')).length;
@@ -348,11 +427,14 @@ export class Ev360Service {
         certified: listings.filter((l) => l.status === 'certified' || l.status === 'reserved').length,
         pending: listings.filter((l) => l.status === 'pending').length,
         co2_tonnes: Math.round(switched * BASELINE.co2_tonnes_per_switch),
+        services_open: bookings.filter((b) => ['requested', 'confirmed', 'in_progress'].includes(b.status)).length,
+        services_done: bookings.filter((b) => b.status === 'done').length,
       },
       revenue: {
         referral,
         care_daily: Math.round(drivers.filter((d) => d.stage === 'paying').reduce((s, d) => s + d.paid_days * CARE_FEE_DAY, 0)),
         resale: sold * RESALE_FEE,
+        service: round2(bookings.filter((b) => b.status === 'done').reduce((s, b) => s + b.price * SERVICE_COMMISSION, 0)),
         per_driver_2y: 125 + 156 + 72 + 50,
       },
       queue: listings

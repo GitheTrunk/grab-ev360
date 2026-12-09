@@ -1,12 +1,14 @@
 import { Link, useLocation } from 'react-router-dom';
 import { api, DEFAULT_DEALER_ID } from './api';
 import { useLive } from './hooks';
+import { useT } from './i18n';
 import { cx } from './ui';
 
 const SEEDED = /^lst_\d+$/;
 
 /** The 2-minute story for judges. Each step ticks itself off from live data. */
 export default function DemoGuide({ onClose }: { onClose: () => void }) {
+  const t = useT();
   const loc = useLocation();
   const live = useLive(async () => {
     const [d, dl] = await Promise.all([api.driver(), api.dealer(DEFAULT_DEALER_ID)]);
@@ -29,7 +31,7 @@ export default function DemoGuide({ onClose }: { onClose: () => void }) {
   return (
     <div className="border-b border-line bg-white">
       <div className="mx-auto flex max-w-7xl items-start gap-3 px-4 py-3">
-        <div className="hidden w-28 shrink-0 pt-1 text-sm font-bold md:block">Demo story<div className="text-xs font-normal text-mut">about 2 minutes</div></div>
+        <div className="hidden w-28 shrink-0 pt-1 text-sm font-bold md:block">{t('Demo story')}<div className="text-xs font-normal text-mut">{t('about 2 minutes')}</div></div>
         <ol className="grid flex-1 grid-cols-2 gap-2 md:grid-cols-3 xl:grid-cols-6">
           {steps.map((s, i) => (
             <li key={i}>
@@ -45,14 +47,14 @@ export default function DemoGuide({ onClose }: { onClose: () => void }) {
                   {s.done ? '✓' : i + 1}
                 </span>
                 <span>
-                  <b className="block text-[11px] uppercase tracking-wide text-mut">{s.who}</b>
-                  {s.text}
+                  <b className="block text-[11px] uppercase tracking-wide text-mut">{t(s.who)}</b>
+                  {t(s.text)}
                 </span>
               </Link>
             </li>
           ))}
         </ol>
-        <button onClick={onClose} aria-label="Hide demo story" className="rounded-lg px-2 py-1 text-mut hover:bg-paper">✕</button>
+        <button onClick={onClose} aria-label={t('Hide demo story')} className="rounded-lg px-2 py-1 text-mut hover:bg-paper">✕</button>
       </div>
     </div>
   );

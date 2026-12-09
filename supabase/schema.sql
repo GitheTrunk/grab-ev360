@@ -106,6 +106,32 @@ create table if not exists listings (
   created_at timestamptz not null default now()
 );
 
+create table if not exists service_centers (
+  id text primary key,
+  dealer_id text not null references dealers(id) on delete cascade,
+  name text not null,
+  area text not null,
+  types text[] not null,
+  services text[] not null,
+  x numeric not null,
+  y numeric not null,
+  rating numeric not null,
+  hours text not null
+);
+
+create table if not exists service_bookings (
+  id text primary key,
+  driver_id text not null references drivers(id) on delete cascade,
+  center_id text not null references service_centers(id) on delete cascade,
+  service text not null,
+  type text not null references vehicle_types(id),
+  slot text not null,
+  note text,
+  price numeric not null default 0,
+  status text not null check (status in ('requested','confirmed','in_progress','done','cancelled')),
+  created_at timestamptz not null default now()
+);
+
 create table if not exists events (
   id text primary key,
   created_at timestamptz not null default now(),
@@ -116,6 +142,7 @@ create table if not exists events (
 create index if not exists offers_driver_idx on offers(driver_id);
 create index if not exists listings_status_idx on listings(status, type);
 create index if not exists events_created_idx on events(created_at desc);
+create index if not exists bookings_center_idx on service_bookings(center_id, status);
 
 alter table vehicle_types enable row level security;
 alter table dealers enable row level security;
@@ -125,4 +152,6 @@ alter table drivers enable row level security;
 alter table tradeins enable row level security;
 alter table offers enable row level security;
 alter table listings enable row level security;
+alter table service_centers enable row level security;
+alter table service_bookings enable row level security;
 alter table events enable row level security;

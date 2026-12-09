@@ -28,25 +28,39 @@ export interface Listing {
 export interface TradeIn { id: string; driver_id: string; vehicle: string; year: number; type: VType; status: 'requested' | 'valued'; created_at: string }
 export interface EventRow { id: string; created_at: string; actor: 'driver' | 'dealer' | 'grab' | 'system'; text: string }
 
-export interface Catalog { vehicle_types: VehicleType[]; dealers: Dealer[]; plans: Plan[]; stations: Station[] }
+export interface ServiceCenter { id: string; dealer_id: string; name: string; area: string; types: VType[]; services: string[]; x: number; y: number; rating: number; hours: string }
+export interface ServiceItem { id: string; name: string; price: Record<VType, number>; minutes: number }
+export type BookingStatus = 'requested' | 'confirmed' | 'in_progress' | 'done' | 'cancelled';
+export interface ServiceBooking {
+  id: string; driver_id: string; center_id: string; service: string; type: VType; slot: string; note: string | null; price: number;
+  status: BookingStatus; created_at: string; service_name: string;
+}
+
+export interface Catalog {
+  vehicle_types: VehicleType[]; dealers: Dealer[]; plans: Plan[]; stations: Station[];
+  service_centers: ServiceCenter[]; service_menu: ServiceItem[]; care_discount: number;
+}
 export interface DriverView {
   driver: Driver; vehicle: VehicleType; savings: { fuel_month: number; ev_month: number; save_month: number }; cap: number;
   tradein: TradeIn | null; offers: (Offer & { dealer: string; affordable: boolean })[]; expected_offers: number;
   accepted: (Offer & { dealer: string }) | null; plan: Plan | null;
   payment: { daily: number; total_days: number; paid_days: number } | null;
   market: (Listing & { dealer: string; daily: number; months: number })[]; my_listing: Listing | null;
+  can_book_service: boolean; bookings: (ServiceBooking & { center: string })[];
 }
 export interface DealerView {
   dealer: Dealer; dealers: Dealer[]; vehicle_types: VehicleType[];
   requests: (TradeIn & { driver?: string; earn_day?: number; cap: number | null; my_offer: Offer | null; competing: number })[];
   offers: (Offer & { driver: string | null })[];
   listings: (Listing & { lead: string | null; seller: string | null })[];
-  fees_owed: { referral: number; resale: number };
+  fees_owed: { referral: number; resale: number; service: number };
+  service_center: ServiceCenter | null;
+  bookings: (ServiceBooking & { driver: string; vehicle: string | null; next: BookingStatus[] })[];
 }
 export interface GrabView {
   funnel: { label: string; value: number }[];
-  kpis: { switched: number; live_switches: number; certified: number; pending: number; co2_tonnes: number };
-  revenue: { referral: number; care_daily: number; resale: number; per_driver_2y: number };
+  kpis: { switched: number; live_switches: number; certified: number; pending: number; co2_tonnes: number; services_open: number; services_done: number };
+  revenue: { referral: number; care_daily: number; resale: number; service: number; per_driver_2y: number };
   queue: (Listing & { dealer: string })[];
   events: EventRow[];
 }
@@ -80,11 +94,14 @@ export const api = {
   payOff: () => post<DriverView>(`/drivers/${DRIVER_ID}/payoff`),
   resell: () => post<DriverView>(`/drivers/${DRIVER_ID}/resell`),
   reserve: (listingId: string) => post<DriverView>(`/drivers/${DRIVER_ID}/listings/${listingId}/reserve`),
+  bookService: (data: { centerId: string; service: string; slot: string; note?: string }) => post<DriverView>(`/drivers/${DRIVER_ID}/service`, data),
+  cancelService: (bookingId: string) => post<DriverView>(`/drivers/${DRIVER_ID}/service/${bookingId}/cancel`),
 
   dealer: (id: string) => call<DealerView>(`/dealers/${id}`),
   sendOffer: (id: string, data: { tradeinId: string; price: number; tradeinValue: number; months: number }) => post<DealerView>(`/dealers/${id}/offers`, data),
   postListing: (id: string, data: { type: VType; model: string; year: number; km: number; battery: number; price: number }) => post<DealerView>(`/dealers/${id}/listings`, data),
   markSold: (id: string, listingId: string) => post<DealerView>(`/dealers/${id}/listings/${listingId}/sold`),
+  setBookingStatus: (id: string, bookingId: string, status: BookingStatus) => post<DealerView>(`/dealers/${id}/service/${bookingId}/status`, { status }),
 
   grab: () => call<GrabView>('/grab'),
   certify: (listingId: string, approve: boolean) => post<GrabView>(`/grab/listings/${listingId}/certify`, { approve }),
@@ -94,8 +111,9 @@ export const money = (n: number, cents = false) =>
   '$' + (cents ? n.toFixed(2) : Math.round(n).toLocaleString('en-US'));
 export const ago = (iso: string) => {
   const s = Math.max(0, (Date.now() - new Date(iso).getTime()) / 1000);
-  if (s < 60) return 'just now';
-  if (s < 3600) return `${Math.floor(s / 60)} min ago`;
-  if (s < 86400) return `${Math.floor(s / 3600)} h ago`;
-  return `${Math.floor(s / 86400)} d ago`;
+  const km = typeof document !== 'undefined' && document.documentElement.lang === 'km';
+  if (s < 60) return km ? 'អម្បាញ់មិញ' : 'just now';
+  if (s < 3600) return km ? `${Math.floor(s / 60)} នាទីមុន` : `${Math.floor(s / 60)} min ago`;
+  if (s < 86400) return km ? `${Math.floor(s / 3600)} ម៉ោងមុន` : `${Math.floor(s / 3600)} h ago`;
+  return km ? `${Math.floor(s / 86400)} ថ្ងៃមុន` : `${Math.floor(s / 86400)} d ago`;
 };

@@ -81,6 +81,18 @@ export class DriverController {
     return this.svc.resell(id);
   }
 
+  @Post('service')
+  @HttpCode(200)
+  book(@Param('id') id: string, @Body() body: Record<string, unknown>) {
+    return this.svc.bookService(id, body ?? {});
+  }
+
+  @Post('service/:bookingId/cancel')
+  @HttpCode(200)
+  cancel(@Param('id') id: string, @Param('bookingId') bookingId: string) {
+    return this.svc.cancelService(id, bookingId);
+  }
+
   @Post('listings/:listingId/reserve')
   @HttpCode(200)
   reserve(@Param('id') id: string, @Param('listingId') listingId: string) {
@@ -107,6 +119,12 @@ export class DealerController {
   @HttpCode(200)
   listing(@Param('id') id: string, @Body() body: Record<string, unknown>) {
     return this.svc.postListing(id, body ?? {});
+  }
+
+  @Post('service/:bookingId/status')
+  @HttpCode(200)
+  bookingStatus(@Param('id') id: string, @Param('bookingId') bookingId: string, @Body() body: { status?: unknown }) {
+    return this.svc.setBookingStatus(id, bookingId, body ?? {});
   }
 
   @Post('listings/:listingId/sold')
