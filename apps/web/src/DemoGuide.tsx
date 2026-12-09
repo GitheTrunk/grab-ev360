@@ -1,0 +1,59 @@
+import { Link, useLocation } from 'react-router-dom';
+import { api, DEFAULT_DEALER_ID } from './api';
+import { useLive } from './hooks';
+import { cx } from './ui';
+
+const SEEDED = /^lst_\d+$/;
+
+/** The 2-minute story for judges. Each step ticks itself off from live data. */
+export default function DemoGuide({ onClose }: { onClose: () => void }) {
+  const loc = useLocation();
+  const live = useLive(async () => {
+    const [d, dl] = await Promise.all([api.driver(), api.dealer(DEFAULT_DEALER_ID)]);
+    return { d, dl };
+  }, [], 2500);
+  const d = live.data?.d;
+  const dl = live.data?.dl;
+  const posted = dl?.listings.filter((l) => !SEEDED.test(l.id) && !l.seller_id) ?? [];
+
+  const steps = [
+    { role: '/driver', who: 'Driver', text: 'Sokha checks savings and joins the free trial', done: !!d && d.driver.stage !== 'interested' },
+    { role: '/dealer', who: 'Dealer', text: 'ONiON values the old tuk-tuk and sends an offer', done: !!d?.offers.some((o) => o.dealer_id === DEFAULT_DEALER_ID) },
+    { role: '/dealer', who: 'Dealer', text: 'ONiON posts a used EV with its battery health', done: posted.length > 0 },
+    { role: '/grab', who: 'Grab', text: 'Grab checks the battery and certifies the listing', done: posted.some((l) => l.status !== 'pending') },
+    { role: '/driver', who: 'Driver', text: 'Sokha accepts the best offer and books the handover', done: !!d && ['paying', 'owner'].includes(d.driver.stage) },
+    { role: '/driver', who: 'Driver', text: 'Two years later: pay off, resell, the loop closes', done: !!d?.my_listing },
+  ];
+  const next = steps.findIndex((s) => !s.done);
+
+  return (
+    <div className="border-b border-line bg-white">
+      <div className="mx-auto flex max-w-7xl items-start gap-3 px-4 py-3">
+        <div className="hidden w-28 shrink-0 pt-1 text-sm font-bold md:block">Demo story<div className="text-xs font-normal text-mut">about 2 minutes</div></div>
+        <ol className="grid flex-1 grid-cols-2 gap-2 md:grid-cols-3 xl:grid-cols-6">
+          {steps.map((s, i) => (
+            <li key={i}>
+              <Link
+                to={s.role}
+                className={cx(
+                  'flex h-full gap-2 rounded-xl border px-2.5 py-2 text-xs leading-snug transition hover:border-grab',
+                  s.done ? 'border-grab-light bg-grab-light/60' : i === next ? 'border-grab ring-1 ring-grab' : 'border-line',
+                  loc.pathname === s.role && !s.done && i === next && 'bg-[#fffbea]',
+                )}
+              >
+                <span className={cx('grid h-5 w-5 shrink-0 place-items-center rounded-full text-[11px] font-bold', s.done ? 'bg-grab text-white' : 'bg-paper text-mut')}>
+                  {s.done ? '✓' : i + 1}
+                </span>
+                <span>
+                  <b className="block text-[11px] uppercase tracking-wide text-mut">{s.who}</b>
+                  {s.text}
+                </span>
+              </Link>
+            </li>
+          ))}
+        </ol>
+        <button onClick={onClose} aria-label="Hide demo story" className="rounded-lg px-2 py-1 text-mut hover:bg-paper">✕</button>
+      </div>
+    </div>
+  );
+}

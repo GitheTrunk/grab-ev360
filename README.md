@@ -1,0 +1,74 @@
+# Grab EV360 · Showcase
+
+A working prototype of **Grab EV360**, the full EV lifecycle as a service for Grab Cambodia (Techpreneur 2.0 × Grab).
+There is no login: a role switcher shows the same live data as the **Driver**, an **EV dealer** and **Grab**.
+
+| Part | Tech | Folder |
+|---|---|---|
+| Web app | React 19 + Vite + TypeScript + Tailwind 4 | `apps/web` |
+| API | NestJS 12 (TypeScript) | `apps/api` |
+| Database | Supabase (Postgres) | `supabase/` |
+| Hosting | Vercel (two projects: web and API) | |
+
+## The 2-minute demo story
+
+1. **Driver**: Sokha checks savings ($91/month) and joins the free 2-week trial. Dealers are asked to value the old TVS King.
+2. **Dealer**: ONiON Cambodia values the trade-in at $1,600 and sends an offer ($5.45/day, under Sokha’s 30% limit).
+3. **Dealer**: ONiON posts a used ONiON T1 with its battery health.
+4. **Grab**: Grab checks the battery against trip data and certifies the listing. It goes live in the driver marketplace.
+5. **Driver**: Sokha accepts the best offer and books the handover. Grab earns a $125 referral fee.
+6. **Driver**: “Skip 2 years”: Sokha pays off the EV, gets a 94% battery certificate and resells through the dealer. The loop closes.
+
+The **Demo story** bar at the top ticks each step off from live data. **Reset demo** restores the starting data.
+
+## Run locally
+
+```bash
+# API on http://localhost:3001 (uses an in-memory store when Supabase keys are not set)
+cd apps/api && npm install && npm run dev
+
+# Web on http://localhost:5173 (proxies /api to the API)
+cd apps/web && npm install && npm run dev
+```
+
+## Deploy
+
+### 1. Supabase
+1. Create a project at [supabase.com](https://supabase.com) (free plan, region Singapore).
+2. Open **SQL Editor → New query**, paste `supabase/schema.sql`, press **Run**.
+3. Do the same with `supabase/seed.sql` (or press **Reset demo** in the app later).
+4. In **Project Settings → API**, note the **Project URL** and the **service_role** key. Keep the service key secret: it only goes into Vercel.
+
+Row Level Security is on with no policies, so the public anon key can’t read or change anything. Only the API can.
+
+### 2. API on Vercel
+1. [vercel.com/new](https://vercel.com/new) → import this repo.
+2. **Root Directory**: `apps/api`. Framework preset: **NestJS** (detected automatically).
+3. Environment variables:
+   - `SUPABASE_URL` = Project URL
+   - `SUPABASE_SERVICE_ROLE_KEY` = service_role key
+   - `WEB_ORIGIN` = the web app URL from step 3 (add it after the web deploy, then redeploy). Optional: if empty, any origin is allowed.
+4. Deploy, then open `https://<api>.vercel.app/health`. It should say `"store":"supabase"`.
+
+### 3. Web on Vercel
+1. Import the same repo again as a second project.
+2. **Root Directory**: `apps/web`. Framework preset: **Vite**.
+3. Environment variable: `VITE_API_URL` = `https://<api>.vercel.app` (no trailing slash).
+4. Deploy.
+
+## API routes
+
+| Method | Route | What it does |
+|---|---|---|
+| GET | `/health`, `/catalog` | Store type; vehicle types, dealers, plans, stations |
+| POST | `/demo/reset` | Restore the starting data |
+| GET | `/drivers/:id` | Driver screen data (savings, offers, plan, marketplace) |
+| POST | `/drivers/:id/type` · `/trial` · `/offers/:offerId/accept` · `/handover` · `/plan` · `/payoff` · `/resell` · `/listings/:listingId/reserve` | Driver actions |
+| GET | `/dealers/:id` | Dealer portal data |
+| POST | `/dealers/:id/offers` · `/listings` · `/listings/:listingId/sold` | Dealer actions |
+| GET | `/grab` | Funnel, KPIs, revenue, certification queue, activity |
+| POST | `/grab/listings/:listingId/certify` | Approve (`{"approve":true}`) or reject a listing |
+
+After changing `apps/api/src/seed.ts`, run `npm run seed:sql` in `apps/api` to regenerate `supabase/seed.sql`.
+
+All prices and figures are illustrative sample data for the pitch.
