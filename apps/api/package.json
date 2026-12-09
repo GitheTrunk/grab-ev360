@@ -6,7 +6,8 @@
     "build": "tsc -p tsconfig.json",
     "start": "node dist/main.js",
     "dev": "tsc -p tsconfig.json && node dist/main.js",
-    "seed:sql": "npm run build && node scripts/gen-seed-sql.mjs"
+    "seed:sql": "npm run build && node scripts/gen-seed-sql.mjs",
+    "test": "npm run build && node --test test/story.test.mjs"
   },
   "dependencies": {
     "@nestjs/common": "^12.6.3",

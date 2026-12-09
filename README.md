@@ -56,6 +56,12 @@ Row Level Security is on with no policies, so the public anon key can’t read o
 3. Environment variable: `VITE_API_URL` = `https://<api>.vercel.app` (no trailing slash).
 4. Deploy.
 
+## CI/CD
+
+- **Deploy:** Vercel deploys both projects automatically on every push to `main` (only the app whose folder changed is rebuilt). Changing an environment variable still needs one manual Redeploy.
+- **Checks:** GitHub Actions (`.github/workflows/ci.yml`) type-checks and builds both apps and runs the demo-story tests (`cd apps/api && npm test`) on every push and pull request.
+- **Database:** schema changes are not automatic. Run the new SQL in the Supabase SQL Editor.
+
 ## API routes
 
 | Method | Route | What it does |
