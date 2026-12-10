@@ -180,6 +180,11 @@ export const SERVICE_MENU: { id: string; name: string; price: Record<VType, numb
   { id: 'brakes', name: 'Brakes and tyres', price: { '2W': 10, '3W': 18, '4W': 60 }, minutes: 45 },
   { id: 'repair', name: 'Accident repair (inspection)', price: { '2W': 5, '3W': 5, '4W': 15 }, minutes: 30 },
 ];
+/** Charging partners. Grab drivers get this discount at partner stations; other stations charge full price.
+ * Kept in code (not a table column) so no database migration is needed. */
+export const STATION_PARTNERS: Record<string, number> = { st_1: 0.05, st_2: 0.05, st_4: 0.05 };
+/** Energy for one top-up from 20% to 90%, by vehicle type (kWh). Swap stations charge per swap instead. */
+export const CHARGE_KWH: Record<VType, number> = { '2W': 1.4, '3W': 5.0, '4W': 30.2 };
 export const CARE_SERVICE_DISCOUNT = 0.1; // EV360 Care members get 10% off at partner centers
 export const SERVICE_COMMISSION = 0.1; // Grab earns 10% of each completed booking
 

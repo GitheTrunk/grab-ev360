@@ -3,6 +3,7 @@ import { api, money, type Catalog, type DriverView, type VType } from '../api';
 import { useT } from '../i18n';
 import { Battery, Button, Card, cx, Meter, Row, Tag, VehiclePhoto } from '../ui';
 import Service from './service';
+import Charge from './charge';
 
 export type ScreenId = 'home' | 'savings' | 'trial' | 'offers' | 'switch' | 'pay' | 'charge' | 'service' | 'plans' | 'own' | 'market';
 
@@ -308,50 +309,6 @@ function Pay({ v, busy, go, act }: ScreenProps) {
       {v.driver.stage === 'paying' && (
         <Button variant="ghost" disabled={busy} onClick={() => act(() => api.payOff(), 'own', t('Two years later… paid off!'))}>{t('Demo: skip 2 years and pay it off')}</Button>
       )}
-    </>
-  );
-}
-
-// ---------- 7. Charge ----------
-function Charge({ catalog, toast }: ScreenProps) {
-  const t = useT();
-  const [sel, setSel] = useState(catalog.stations[0]?.id);
-  const st = catalog.stations.find((s) => s.id === sel);
-  return (
-    <>
-      <div className="relative h-52 overflow-hidden rounded-xl border border-line bg-[#eef3ef]" role="img" aria-label={t('Map of charging and swap stations in Phnom Penh')}>
-        <svg className="absolute inset-0 h-full w-full" viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true">
-          <path d="M0 48 Q30 40 50 52 T100 46" stroke="#cfe0f5" strokeWidth="7" fill="none" />
-          <path d="M20 0 L35 100 M0 20 L100 30 M60 0 L70 100 M0 78 L100 70" stroke="#fff" strokeWidth="2.2" fill="none" />
-        </svg>
-        <span className="absolute left-1/2 top-1/2 h-4 w-4 -translate-x-1/2 -translate-y-1/2 rounded-full border-[3px] border-white bg-[#2a6fdb] shadow" title={t('You')} />
-        {catalog.stations.map((s) => (
-          <button
-            key={s.id}
-            onClick={() => setSel(s.id)}
-            style={{ left: `${s.x}%`, top: `${s.y}%` }}
-            aria-label={s.name}
-            className={cx('absolute grid h-7 w-7 -translate-x-1/2 -translate-y-1/2 place-items-center rounded-full border-2 border-white text-xs font-bold text-white shadow', s.kind === 'swap' ? 'bg-[#2a6fdb]' : 'bg-grab', sel === s.id && 'scale-125 ring-2 ring-ink', s.free === 0 && 'bg-mut')}
-          >{catalog.stations.indexOf(s) + 1}</button>
-        ))}
-      </div>
-      <div className="flex gap-3 text-xs text-mut"><span><b className="text-grab">{t('Green')}</b> {t('charger')}</span><span><b className="text-[#2a6fdb]">{t('Blue')}</b> {t('battery swap')}</span><span><b>{t('Grey')}</b> {t('full')}</span></div>
-      {st && (
-        <Card>
-          <div className="flex items-center justify-between gap-2"><b>{catalog.stations.indexOf(st) + 1}. {st.name}</b><Tag tone={st.kind === 'swap' ? 'blue' : 'green'}>{st.kind === 'swap' ? t('Battery swap') : t('Charger')}</Tag></div>
-          <Row label={st.area} value={st.price} />
-          <Row label={t('Free now')} value={<Tag tone={st.free ? 'green' : 'red'}>{t('{free} of {total}', { free: st.free, total: st.total })}</Tag>} />
-          <Button className="mt-2" disabled={!st.free} onClick={() => toast(t('Paid with KHQR at {name}', { name: st.name }))}>{st.free ? t('Reserve and pay with KHQR') : t('Full right now')}</Button>
-        </Card>
-      )}
-      <div className="space-y-1.5">
-        {catalog.stations.filter((s) => s.id !== sel).map((s) => (
-          <button key={s.id} onClick={() => setSel(s.id)} className="flex w-full items-center justify-between rounded-xl border border-line px-3 py-2 text-left text-sm">
-            <span>{catalog.stations.indexOf(s) + 1}. {s.name}<small className="block text-mut">{s.area} · {s.price}</small></span>
-            <Tag tone={s.free ? 'green' : 'red'}>{t('{n} free', { n: s.free })}</Tag>
-          </button>
-        ))}
-      </div>
     </>
   );
 }

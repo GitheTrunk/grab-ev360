@@ -117,3 +117,23 @@ test('driver support: ask → Grab answers → driver follows up → resolved', 
   await assert.rejects(svc.openTicket('drv_sokha', { topic: 'nope', message: 'x' }));
   await assert.rejects(svc.openTicket('drv_sokha', { topic: 'other', message: '' }));
 });
+
+test('charging: Grab partner stations take 5% off, others charge full price', async () => {
+  const svc = new Ev360Service(new MemoryStore());
+  const cat = await svc.catalog();
+  const partner = cat.stations.find((s) => s.id === 'st_1');
+  const other = cat.stations.find((s) => s.id === 'st_3');
+  assert.equal(partner.grab_discount, 0.05);
+  assert.equal(partner.unit, 'kWh');
+  assert.equal(partner.unit_price, 0.25);
+  assert.equal(other.grab_discount, 0);
+  assert.equal(cat.charge_kwh['3W'], 5);
+
+  await svc.payCharge('drv_sokha', { stationId: 'st_1' }); // 5 kWh × $0.25 = $1.25, minus 5%
+  await svc.payCharge('drv_sokha', { stationId: 'st_3' }); // 5 kWh × $0.28 = $1.40, full price
+  const g = await svc.grabView();
+  const lines = g.events.map((e) => e.text).join('\n');
+  assert.match(lines, /paid \$1\.19 by KHQR at TotalEnergies Russian Blvd: Grab partner, saved \$0\.06 \(5%\)/);
+  assert.match(lines, /paid \$1\.40 by KHQR at Aeon Mall 1 Charger: not a Grab partner, full price/);
+  await assert.rejects(svc.payCharge('drv_sokha', { stationId: 'nope' }));
+});

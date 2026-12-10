@@ -81,6 +81,12 @@ export class DriverController {
     return this.svc.resell(id);
   }
 
+  @Post('charge')
+  @HttpCode(200)
+  payCharge(@Param('id') id: string, @Body() body: Record<string, unknown>) {
+    return this.svc.payCharge(id, body ?? {});
+  }
+
   @Post('service')
   @HttpCode(200)
   book(@Param('id') id: string, @Body() body: Record<string, unknown>) {

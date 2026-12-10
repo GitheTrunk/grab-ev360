@@ -12,7 +12,8 @@ export interface VehicleType {
 }
 export interface Dealer { id: string; name: string; area: string; types: VType[]; color: string }
 export interface Plan { id: string; name: string; steps: string; audience: string; gets: string[]; driver_pays: string; grab_earns: string; example: string; sort: number }
-export interface Station { id: string; name: string; kind: 'charge' | 'swap'; area: string; x: number; y: number; free: number; total: number; price: string }
+export interface Station { id: string; name: string; kind: 'charge' | 'swap'; area: string; x: number; y: number; free: number; total: number; price: string;
+  unit_price?: number; unit?: 'kWh' | 'swap'; grab_discount?: number }
 export interface Driver {
   id: string; name: string; type: VType; old_vehicle: string; old_year: number; earn_day: number; debt_day: number; stage: Stage;
   plan_id: string | null; offer_id: string | null; handover_slot: string | null; paid_days: number; battery_health: number | null;
@@ -45,6 +46,7 @@ export interface SupportTicket {
 export interface Catalog {
   vehicle_types: VehicleType[]; dealers: Dealer[]; plans: Plan[]; stations: Station[];
   service_centers: ServiceCenter[]; service_menu: ServiceItem[]; care_discount: number;
+  charge_kwh?: Record<VType, number>;
   support_topics?: { id: string; name: string }[];
 }
 export interface DriverView {
@@ -104,6 +106,7 @@ export const api = {
   resell: () => post<DriverView>(`/drivers/${DRIVER_ID}/resell`),
   reserve: (listingId: string) => post<DriverView>(`/drivers/${DRIVER_ID}/listings/${listingId}/reserve`),
   bookService: (data: { centerId: string; service: string; slot: string; note?: string }) => post<DriverView>(`/drivers/${DRIVER_ID}/service`, data),
+  payCharge: (stationId: string) => post<DriverView>(`/drivers/${DRIVER_ID}/charge`, { stationId }),
   cancelService: (bookingId: string) => post<DriverView>(`/drivers/${DRIVER_ID}/service/${bookingId}/cancel`),
   openTicket: (data: { topic: string; channel: TicketChannel; message: string }) => post<DriverView>(`/drivers/${DRIVER_ID}/support`, data),
   ticketMessage: (ticketId: string, message: string) => post<DriverView>(`/drivers/${DRIVER_ID}/support/${ticketId}/message`, { message }),

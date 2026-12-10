@@ -70,7 +70,7 @@ Row Level Security is on with no policies, so the public anon key can’t read o
 | GET | `/health`, `/catalog` | Store type; vehicle types, dealers, plans, stations |
 | POST | `/demo/reset` | Restore the starting data |
 | GET | `/drivers/:id` | Driver screen data (savings, offers, plan, marketplace) |
-| POST | `/drivers/:id/type` · `/trial` · `/offers/:offerId/accept` · `/handover` · `/plan` · `/payoff` · `/resell` · `/listings/:listingId/reserve` · `/service` · `/service/:bookingId/cancel` · `/support` · `/support/:ticketId/message` | Driver actions (incl. service bookings and support questions) |
+| POST | `/drivers/:id/type` · `/trial` · `/offers/:offerId/accept` · `/handover` · `/plan` · `/payoff` · `/resell` · `/listings/:listingId/reserve` · `/service` · `/service/:bookingId/cancel` · `/support` · `/support/:ticketId/message` · `/charge` | Driver actions (incl. service bookings, support questions and KHQR charging payments with the Grab partner discount) |
 | GET | `/dealers/:id` | Dealer portal data |
 | POST | `/dealers/:id/offers` · `/listings` · `/listings/:listingId/sold` · `/service/:bookingId/status` | Dealer actions (incl. service bookings) |
 | GET | `/grab` | Funnel, KPIs, revenue, certification queue, driver support inbox, activity |

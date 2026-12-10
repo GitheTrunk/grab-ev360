@@ -2,7 +2,7 @@ import { BadRequestException, Inject, Injectable, NotFoundException } from '@nes
 import { randomUUID } from 'node:crypto';
 import {
   BASELINE, BookingStatus, CARE_SERVICE_DISCOUNT, DEMO_DEALER_ID, DEMO_DRIVER_ID, Driver, EventRow, Listing, Offer,
-  SERVICE_COMMISSION, SERVICE_MENU, ServiceBooking, SUPPORT_HOTLINE, SUPPORT_TOPICS, SupportTicket, TicketChannel, VType,
+  SERVICE_COMMISSION, SERVICE_MENU, STATION_PARTNERS, CHARGE_KWH, Station, ServiceBooking, SUPPORT_HOTLINE, SUPPORT_TOPICS, SupportTicket, TicketChannel, VType,
 } from './seed.js';
 import { STORE, type Store } from './store.js';
 
@@ -20,6 +20,11 @@ const round2 = (n: number) => Math.round(n * 100) / 100;
 const topicName = (tid: string) => SUPPORT_TOPICS.find((x) => x.id === tid)?.name ?? tid;
 const CHANNELS: TicketChannel[] = ['chat', 'callback', 'roadside'];
 const byNewest = (a: SupportTicket, b: SupportTicket) => b.updated_at.localeCompare(a.updated_at);
+/** A station's numeric unit price and Grab partner discount, read from its price label ("$0.25/kWh", "$1.80/swap"). */
+const stationDeal = (s: Station) => {
+  const m = /\$([\d.]+)\/(kWh|swap)/.exec(s.price);
+  return { ...s, unit_price: m ? Number(m[1]) : 0, unit: (m?.[2] ?? 'kWh') as 'kWh' | 'swap', grab_discount: STATION_PARTNERS[s.id] ?? 0 };
+};
 const serviceName = (sid: string) => SERVICE_MENU.find((m) => m.id === sid)?.name ?? sid;
 const BOOKING_FLOW: Record<BookingStatus, BookingStatus[]> = {
   requested: ['confirmed', 'cancelled'],
@@ -79,7 +84,7 @@ export class Ev360Service {
       this.store.all('service_centers'),
     ]);
     plans.sort((a, b) => a.sort - b.sort);
-    return { vehicle_types, dealers, plans, stations, service_centers, service_menu: SERVICE_MENU, care_discount: CARE_SERVICE_DISCOUNT, support_topics: SUPPORT_TOPICS };
+    return { vehicle_types, dealers, plans, stations: stations.map(stationDeal), service_centers, charge_kwh: CHARGE_KWH, service_menu: SERVICE_MENU, care_discount: CARE_SERVICE_DISCOUNT, support_topics: SUPPORT_TOPICS };
   }
 
   // ---------- Driver ----------
@@ -300,6 +305,22 @@ export class Ev360Service {
     };
     await this.store.insert('service_bookings', booking);
     await this.log('driver', `${d.name} booked ${item.name} at ${center.name} for ${slot}${price ? ` ($${price.toFixed(2)}${care ? ', Care discount' : ''})` : ' (free)'}`);
+    return this.driverView(driverId);
+  }
+
+  /** Driver finished charging or swapping and pays by KHQR. Grab partner stations take the Grab discount off. */
+  async payCharge(driverId: string, body: Record<string, unknown>) {
+    const d = await this.driver(driverId);
+    const raw = (await this.store.all('stations')).find((x) => x.id === body.stationId);
+    if (!raw) throw new BadRequestException('Unknown station');
+    const st = stationDeal(raw);
+    const units = st.unit === 'swap' ? 1 : CHARGE_KWH[d.type];
+    const full = round2(units * st.unit_price);
+    const saved = round2(full * st.grab_discount);
+    const paid = round2(full - saved);
+    await this.log('driver', saved
+      ? `${d.name} paid $${paid.toFixed(2)} by KHQR at ${st.name}: Grab partner, saved $${saved.toFixed(2)} (${Math.round(st.grab_discount * 100)}%)`
+      : `${d.name} paid $${paid.toFixed(2)} by KHQR at ${st.name}: not a Grab partner, full price`);
     return this.driverView(driverId);
   }
 
