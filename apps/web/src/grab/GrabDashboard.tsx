@@ -1,4 +1,4 @@
-import { api, ago, money, type GrabView } from '../api';
+import { api, ago, money, type Catalog, type GrabView } from '../api';
 import { useAction, useLive } from '../hooks';
 import { useT } from '../i18n';
 import { Battery, Button, Card, cx, ErrorNote, Panel, Tag, VehiclePhoto } from '../ui';
@@ -44,6 +44,7 @@ function Funnel({ steps }: { steps: GrabView['funnel'] }) {
 export default function GrabDashboard() {
   const t = useT();
   const live = useLive(() => api.grab());
+  const catalog = useLive<Catalog>(() => api.catalog(), [], 60000);
   const act = useAction();
   const v = live.data;
   if (!v) return <div className="py-20 text-center text-mut">{live.error ?? t('Loading Grab dashboard…')}</div>;
@@ -117,6 +118,18 @@ export default function GrabDashboard() {
             <div className="flex justify-between"><span>{t('Used EV resale fees ($50 each)')}</span><b>{money(v.revenue.resale)}</b></div>
             <div className="flex justify-between border-t border-line pt-2"><span>{t('Revenue per driver, 2 years')}</span><b>{money(v.revenue.per_driver_2y)}</b></div>
             <p className="pt-1 text-xs text-mut">{t('Live figures from this demo’s data. Grab never owns a vehicle or lends money.')}</p>
+          </Card>
+
+          <h3 className="pt-1 text-sm font-bold">{t('Who pays Grab, by plan')}</h3>
+          <Card className="space-y-2 text-sm">
+            {(catalog.data?.plans ?? []).map((p) => (
+              <div key={p.id} className="border-b border-line pb-2 last:border-0 last:pb-0">
+                <div className="flex justify-between gap-2"><b>{p.name}</b><span className="text-xs text-mut">{t('Driver pays')}: {t(p.driver_pays)}</span></div>
+                <div>{t(p.grab_earns)}</div>
+                <div className="text-xs text-mut">{t(p.example)}</div>
+              </div>
+            ))}
+            <p className="text-xs text-mut">{t('Shown to Grab only. Drivers see what they get and what they pay.')}</p>
           </Card>
 
           <h3 className="pt-1 text-sm font-bold">{t('Live activity')}</h3>
