@@ -461,13 +461,13 @@ function Market({ v, busy, act }: ScreenProps) {
 
 export const SCREENS: Record<ScreenId, Screen> = {
   home: { title: 'Today', step: 'Interest & savings check', hint: 'Pop-up in Grab Driver', sticker: '01-savings-check', render: Home },
-  savings: { title: 'My EV savings', step: 'Savings from my trips', hint: 'Fuel vs electricity', render: Savings },
+  savings: { title: 'My EV savings', step: 'Savings from my trips', hint: 'Fuel vs electricity', sticker: '02-savings-trips', render: Savings },
   trial: { title: 'Free trial', step: 'Free 2-week trial', hint: 'Dealers value the old vehicle', sticker: '02-free-trial', render: Trial },
   offers: { title: 'Day 14 · Your offers', step: 'Plan & offer, day 14', hint: '30% check, live dealer offers', sticker: '03-plan-offer', render: Offers },
   switch: { title: 'Switch & register', step: 'Switch & register', hint: 'Book the handover', sticker: '04-switch-register', render: Switch },
   pay: { title: 'My EV', step: 'Pay & drive', hint: 'Daily installment from earnings', sticker: '05-pay-drive', render: Pay },
   charge: { title: 'Charge', step: 'Charge', hint: 'Map, KHQR payment', sticker: '06-charge', render: Charge },
-  service: { title: 'Service center', step: 'Service & repair', hint: 'Book a partner service center', render: Service },
+  service: { title: 'Service center', step: 'Service & repair', hint: 'Book a partner service center', sticker: '08-service-repair', render: Service },
   plans: { title: 'Service plans', step: 'Care & service plans', hint: 'Start, Care, Next, Fleet', sticker: '07-care-insure', render: Plans },
   own: { title: 'Own it', step: 'Own, resell, upgrade', hint: 'Battery certificate, resale', sticker: '08-own-it', render: Own },
   market: { title: 'Used EVs', step: 'Used EV marketplace', hint: 'Certified second-hand EVs', sticker: '09-resell-upgrade', render: Market },
