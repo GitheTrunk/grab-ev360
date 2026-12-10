@@ -39,11 +39,9 @@ export default function App() {
       <header className="sticky top-0 z-30 border-b border-line bg-white/90 backdrop-blur">
         <div className="mx-auto flex max-w-7xl flex-wrap items-center gap-3 px-4 py-2.5">
           <div className="flex items-center gap-2 pr-2">
-            <span className="grid h-8 w-8 place-items-center rounded-lg bg-grab text-white">
-              <svg viewBox="0 0 24 24" width="18" height="18" fill="currentColor" aria-hidden="true"><path d="M13 2L4 14h7l-1 8 9-12h-7z" /></svg>
-            </span>
+
             <div className="leading-tight">
-              <div className="font-bold">Grab EV360</div>
+              <div className="font-bold"><span className="text-grab">Grab</span> EV360</div>
               <div className="text-xs text-mut">{t('Showcase · no login')}</div>
             </div>
           </div>

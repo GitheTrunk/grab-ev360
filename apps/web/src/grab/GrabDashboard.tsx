@@ -1,7 +1,7 @@
 import { api, ago, money, type GrabView } from '../api';
 import { useAction, useLive } from '../hooks';
 import { useT } from '../i18n';
-import { Battery, Button, Card, cx, ErrorNote, Tag, Vehicle } from '../ui';
+import { Battery, Button, Card, cx, ErrorNote, Tag, VehiclePhoto } from '../ui';
 import SupportInbox from './SupportInbox';
 
 const ACTOR: Record<string, [string, string]> = {
@@ -14,8 +14,8 @@ const ACTOR: Record<string, [string, string]> = {
 function Kpi({ label, value, note, accent }: { label: string; value: string | number; note?: string; accent?: boolean }) {
   return (
     <Card tone={accent ? 'hero' : undefined}>
-      <div className={cx('text-sm', accent ? 'text-white/85' : 'text-mut')}>{label}</div>
-      <div className="text-3xl font-bold">{value}</div>
+      <div className="text-4xl font-bold leading-none">{value}</div>
+      <div className={cx('mt-1.5 text-sm font-semibold', accent ? 'text-white' : 'text-ink')}>{label}</div>
       {note && <div className={cx('text-xs', accent ? 'text-white/85' : 'text-mut')}>{note}</div>}
     </Card>
   );
@@ -65,10 +65,10 @@ export default function GrabDashboard() {
       </div>
 
       <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
-        <Kpi accent label={t('Drivers switched to EV')} value={v.kpis.switched} note={v.kpis.live_switches ? t('+{n} during this demo', { n: v.kpis.live_switches }) : t('Phnom Penh pilot')} />
-        <Kpi label={t('Certified used EVs live')} value={v.kpis.certified} note={t('{n} waiting for battery check', { n: v.kpis.pending })} />
-        <Kpi label={t('CO₂ avoided a year')} value={`${v.kpis.co2_tonnes} t`} note={t('About 1.9 t per switched vehicle')} />
-        <Kpi label={t('Service bookings open')} value={v.kpis.services_open} note={t('{n} completed at partner centers', { n: v.kpis.services_done })} />
+        <Kpi accent label={t('drivers switched (sample data)')} value={v.kpis.switched} note={v.kpis.live_switches ? t('+{n} during this demo', { n: v.kpis.live_switches }) : t('Phnom Penh pilot')} />
+        <Kpi label={t('certified used EVs live')} value={v.kpis.certified} note={t('{n} waiting for battery check', { n: v.kpis.pending })} />
+        <Kpi label={t('tonnes of CO₂ avoided a year')} value={v.kpis.co2_tonnes} note={t('About 1.9 t per switched vehicle')} />
+        <Kpi label={t('service bookings open')} value={v.kpis.services_open} note={t('{n} completed at partner centers', { n: v.kpis.services_done })} />
       </div>
 
       <div className="grid items-start gap-6 lg:grid-cols-[minmax(0,1.2fr)_minmax(0,1fr)]">
@@ -84,7 +84,7 @@ export default function GrabDashboard() {
             return (
               <Card key={l.id}>
                 <div className="flex flex-wrap items-center gap-3">
-                  <Vehicle type={l.type} size={56} />
+                  <VehiclePhoto type={l.type} className="h-16 w-24 shrink-0" size={80} />
                   <div className="flex-1">
                     <b>{l.year} {l.model}</b> · {l.dealer}
                     <div className="text-sm text-mut">{l.km.toLocaleString()} km · {money(l.price)} · {ago(l.created_at)}{l.seller_id ? ` · ${t('EV360 driver resale')}` : ''}</div>

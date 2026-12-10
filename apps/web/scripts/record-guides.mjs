@@ -72,9 +72,10 @@ const CLIPS = {
       await tap(L('Today 15:00')); await sleep(500);
       await cap('Book it. The center confirms in the app.');
       await tap(L('Book service')); await sleep(2600);
-      await cap('Stuck? Tap the headset for help any time.'); await sleep(1200);
+      await cap('Stuck? Tap Help at the top any time.'); await sleep(1200);
       await tap(phone.locator(`button[aria-label="${L('Help & support')}"]`)); await sleep(1500);
-      await cap('Call the hotline, chat with Grab, or read quick answers.'); await scroll(520); await sleep(900);
+      await cap('Call the hotline, chat with Grab, or read quick answers.'); await sleep(1500);
+      await tap(L('Quick answers')); await sleep(700);
       await tap(L('How is my daily payment taken?')); await sleep(3500);
     },
   },

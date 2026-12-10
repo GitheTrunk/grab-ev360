@@ -1,13 +1,12 @@
 import { useEffect, useRef, useState } from 'react';
 import { useLang, useT } from '../i18n';
-import { cx } from '../ui';
 
 /** Short screen recordings of this prototype, with English and Khmer captions (public/guides). */
 export const GUIDES = [
   { id: 'trial', title: 'Start a free trial', secs: 16 },
   { id: 'pay', title: 'How daily payment works', secs: 18 },
   { id: 'charge', title: 'Charge and pay with KHQR', secs: 15 },
-  { id: 'service', title: 'Book a service, get help', secs: 25 },
+  { id: 'service', title: 'Book a service, get help', secs: 27 },
 ];
 
 type Cue = { start: number; end: number; text: string };
@@ -39,7 +38,7 @@ function Player({ id, title, onClose }: { id: string; title: string; onClose: ()
     <div className="pop absolute inset-0 z-10 flex flex-col rounded-[34px] bg-ink" role="dialog" aria-label={title}>
       <div className="flex items-center gap-2 px-4 pb-2 pt-10 text-white">
         <b className="flex-1">{title}</b>
-        <button onClick={onClose} aria-label={t('Close')} className="grid h-9 w-9 place-items-center rounded-full bg-white/15">✕</button>
+        <button onClick={onClose} className="rounded-full bg-white/15 px-3 py-1.5 text-sm font-semibold">{t('Close')}</button>
       </div>
       <video
         key={`${id}-${lang}`}
@@ -74,13 +73,10 @@ export default function Guides() {
       </div>
       <div className="grid grid-cols-2 gap-2">
         {GUIDES.map((x) => (
-          <button key={x.id} onClick={() => setOpen(x.id)} className="group overflow-hidden rounded-2xl border border-line bg-white text-left">
+          <button key={x.id} onClick={() => setOpen(x.id)} className="group overflow-hidden rounded-xl border border-line bg-white text-left">
             <div className="relative h-28 overflow-hidden bg-paper">
               <img src={`/guides/${x.id}-${lang}.jpg`} alt="" loading="lazy" className="w-full object-cover object-top" />
-              <span className="absolute inset-0 grid place-items-center bg-black/15">
-                <span className={cx('grid h-10 w-10 place-items-center rounded-full bg-white/95 text-grab shadow transition group-hover:scale-110')}>▶</span>
-              </span>
-              <span className="absolute bottom-1.5 right-1.5 rounded bg-black/70 px-1.5 text-[11px] font-semibold text-white">0:{String(x.secs).padStart(2, '0')}</span>
+              <span className="absolute bottom-1.5 left-1.5 rounded-md bg-grab px-2 py-0.5 text-[11px] font-bold text-white group-hover:bg-grab-dark">{t('Play')} · 0:{String(x.secs).padStart(2, '0')}</span>
             </div>
             <div className="px-2.5 py-2 text-sm font-semibold leading-tight">{t(x.title)}</div>
           </button>

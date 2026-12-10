@@ -14,12 +14,12 @@ const GROUPS: { title: string; ids: ScreenId[] }[] = [
   { title: 'Marketplace', ids: ['market'] },
 ];
 
-const NAV: { id: ScreenId; label: string; icon: string }[] = [
-  { id: 'home', label: 'Home', icon: 'M3 11l9-7 9 7v9h-6v-6H9v6H3z' },
-  { id: 'savings', label: 'EV360', icon: 'M13 2L4 14h7l-1 8 9-12h-7z' },
-  { id: 'charge', label: 'Charge', icon: 'M7 2h8v4h2v14H5V6h2zm2 6v5h2l-1 5 4-7h-2l1-3z' },
-  { id: 'market', label: 'Used EVs', icon: 'M10 3H3v7l11 11 7-7zM7.5 9A1.5 1.5 0 107.5 6a1.5 1.5 0 000 3z' },
-  { id: 'service', label: 'Service', icon: 'M22.7 19l-9.1-9.1c.9-2.3.4-5-1.5-6.9-2-2-5-2.4-7.4-1.3L9 6 6 9 1.6 4.7C.4 7.1.9 10.1 2.9 12.1c1.9 1.9 4.6 2.4 6.9 1.5l9.1 9.1c.4.4 1 .4 1.4 0l2.3-2.3c.5-.4.5-1.1.1-1.4z' },
+const NAV: { id: ScreenId; label: string }[] = [
+  { id: 'home', label: 'Home' },
+  { id: 'savings', label: 'EV360' },
+  { id: 'charge', label: 'Charge' },
+  { id: 'market', label: 'Used EVs' },
+  { id: 'service', label: 'Service' },
 ];
 
 type Overlay = 'settings' | 'help' | null;
@@ -131,8 +131,15 @@ export default function DriverApp() {
                           !settings && cur === id ? 'border-grab ring-1 ring-grab' : 'border-line hover:border-grab/50',
                         )}
                       >
-                        <b className={cx('grid h-6 w-6 shrink-0 place-items-center rounded-full text-xs', !settings && cur === id ? 'bg-grab text-white' : 'bg-grab-light text-grab-dark')}>{n}</b>
+                        {s.sticker ? (
+                          <img src={`/stickers/${s.sticker}.png`} alt="" className="h-10 w-14 shrink-0 rounded-lg object-cover" />
+                        ) : (
+                          <span className="grid h-10 w-14 shrink-0 place-items-center">
+                            <b className="grid h-7 w-7 place-items-center rounded-full bg-[#00B14F] text-xs text-white">{n}</b>
+                          </span>
+                        )}
                         <span className="leading-tight">
+                          <span className="mr-1 text-xs font-bold text-grab-dark">{n}.</span>
                           {t(s.step)}
                           <small className="block text-xs text-mut">{t(s.hint)}</small>
                         </span>
@@ -165,31 +172,31 @@ export default function DriverApp() {
           <div className="flex h-8 shrink-0 items-center justify-between px-6 text-xs font-semibold">
             <span>9:41</span>
             <span className="h-5 w-24 rounded-full bg-[#111]" />
-            <span>5G ▮▮▮</span>
+            <span>5G</span>
           </div>
-          <div className="flex shrink-0 items-center gap-2.5 px-4 pb-3 pt-1">
+          <div className="flex shrink-0 flex-wrap items-center gap-x-2 gap-y-1 px-4 pb-3 pt-1">
             {(cur !== 'home' || settings) && (
-              <button onClick={() => setScreen(settings ? cur : 'home')} aria-label={t(settings ? 'Back' : 'Back to home')} className="grid h-9 w-9 place-items-center rounded-full bg-grab-light text-lg text-grab-dark">‹</button>
+              <button onClick={() => setScreen(settings ? cur : 'home')} aria-label={t(settings ? 'Back' : 'Back to home')} className="rounded-full bg-grab-light px-3 py-1.5 text-sm font-semibold text-grab-dark">{t('Back')}</button>
             )}
-            <h2 className="flex-1 text-[19px] font-bold">{t(overlay === 'settings' ? 'Settings' : overlay === 'help' ? 'Help' : Screen.title)}</h2>
-            <span className="rounded-full bg-grab-light px-2.5 py-1 text-xs font-semibold text-grab-dark">{v?.driver.name ?? '…'}</span>
+            <span className="flex-1" />
             <button
               onClick={overlay === 'help' ? () => setScreen(cur) : () => open('help')}
               aria-label={t('Help & support')}
               aria-pressed={overlay === 'help'}
-              className={cx('relative grid h-9 w-9 place-items-center rounded-full', overlay === 'help' ? 'bg-grab text-white' : 'bg-paper text-ink hover:bg-grab-light')}
+              className={cx('flex items-center gap-1 rounded-full px-3 py-1.5 text-sm font-semibold', overlay === 'help' ? 'bg-grab text-white' : 'bg-paper text-ink hover:bg-grab-light')}
             >
-              <svg viewBox="0 0 24 24" width="19" height="19" fill="currentColor" aria-hidden="true"><path d="M12 2a9 9 0 00-9 9v6a3 3 0 003 3h2v-7H5v-2a7 7 0 0114 0v2h-3v7h3v1h-6v2h6a2 2 0 002-2v-9a9 9 0 00-9-9z" /></svg>
-              {openCount > 0 && overlay !== 'help' && <span className="absolute -right-0.5 -top-0.5 h-3 w-3 rounded-full border-2 border-white bg-alert" />}
+              {t('Help')}
+              {openCount > 0 && overlay !== 'help' && <span className="rounded-full bg-alert px-1.5 text-[11px] leading-4 text-white">{openCount}</span>}
             </button>
             <button
               onClick={overlay === 'settings' ? () => setScreen(cur) : () => open('settings')}
               aria-label={t('Settings')}
               aria-pressed={overlay === 'settings'}
-              className={cx('grid h-9 w-9 place-items-center rounded-full', overlay === 'settings' ? 'bg-grab text-white' : 'bg-paper text-ink hover:bg-grab-light')}
+              className={cx('rounded-full px-3 py-1.5 text-sm font-semibold', overlay === 'settings' ? 'bg-grab text-white' : 'bg-paper text-ink hover:bg-grab-light')}
             >
-              <svg viewBox="0 0 24 24" width="19" height="19" fill="currentColor" aria-hidden="true"><path d="M19.14 12.94c.04-.3.06-.61.06-.94 0-.32-.02-.64-.07-.94l2.03-1.58a.49.49 0 00.12-.61l-1.92-3.32a.49.49 0 00-.59-.22l-2.39.96c-.5-.38-1.03-.7-1.62-.94l-.36-2.54a.48.48 0 00-.48-.41h-3.84c-.24 0-.43.17-.47.41l-.36 2.54c-.59.24-1.13.57-1.62.94l-2.39-.96c-.22-.08-.47 0-.59.22L2.74 8.87c-.12.21-.08.47.12.61l2.03 1.58c-.05.3-.09.63-.09.94s.02.64.07.94l-2.03 1.58a.49.49 0 00-.12.61l1.92 3.32c.12.22.37.29.59.22l2.39-.96c.5.38 1.03.7 1.62.94l.36 2.54c.05.24.24.41.48.41h3.84c.24 0 .44-.17.47-.41l.36-2.54c.59-.24 1.13-.56 1.62-.94l2.39.96c.22.08.47 0 .59-.22l1.92-3.32c.12-.22.07-.47-.12-.61zM12 15.6a3.6 3.6 0 110-7.2 3.6 3.6 0 010 7.2z" /></svg>
+              {t('Settings')}
             </button>
+            <h2 className="w-full text-[20px] font-bold leading-tight">{t(overlay === 'settings' ? 'Settings' : overlay === 'help' ? 'Help' : Screen.title)}</h2>
           </div>
           <div className="scroll-thin flex-1 space-y-3 overflow-y-auto px-4 pb-4">
             <ErrorNote error={act.error ?? live.error} />
@@ -202,9 +209,9 @@ export default function DriverApp() {
             {NAV.map((n) => {
               const on = !settings && (n.id === cur || (n.id === 'savings' && ['trial', 'offers', 'switch', 'pay', 'own', 'plans'].includes(cur)));
               return (
-                <button key={n.id} onClick={() => setScreen(n.id)} className={cx('flex flex-col items-center gap-0.5 py-2 text-[11px] font-semibold', on ? 'text-grab' : 'text-mut')}>
-                  <svg viewBox="0 0 24 24" width="22" height="22" fill="currentColor" aria-hidden="true"><path d={n.icon} /></svg>
+                <button key={n.id} onClick={() => setScreen(n.id)} aria-current={on ? 'page' : undefined} className={cx('relative px-1 pb-3 pt-3 text-[12px] font-semibold leading-tight', on ? 'text-grab' : 'text-mut')}>
                   {t(n.label)}
+                  <span className={cx('absolute inset-x-3 bottom-1.5 h-[3px] rounded-full', on ? 'bg-grab' : 'bg-transparent')} />
                 </button>
               );
             })}

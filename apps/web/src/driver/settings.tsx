@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { useLang, useT, type Lang } from '../i18n';
-import { Card, cx, Vehicle } from '../ui';
+import { Card, cx } from '../ui';
 import type { ScreenProps } from './screens';
 
 const LANGS: { id: Lang; name: string; sub: string }[] = [
@@ -45,7 +45,7 @@ export default function Settings({ v, catalog, go }: ScreenProps) {
         <div className="grid h-12 w-12 place-items-center rounded-full bg-grab text-lg font-bold text-white">{v.driver.name[0]}</div>
         <div className="flex-1 leading-tight">
           <div className="font-bold">{v.driver.name}</div>
-          <div className="text-sm text-mut">{t('Grab driver since 2021')} · ★ 4.9</div>
+          <div className="text-sm text-mut">{t('Grab driver since 2021')} · {t('Rating {r}', { r: 4.9 })}</div>
         </div>
       </Card>
 
@@ -57,7 +57,6 @@ export default function Settings({ v, catalog, go }: ScreenProps) {
               <span className="block font-semibold">{l.name}</span>
               <span className="text-xs text-mut">{l.sub}</span>
             </span>
-            {lang === l.id && <span className="text-grab">✓</span>}
           </label>
         ))}
       </Section>
@@ -78,7 +77,6 @@ export default function Settings({ v, catalog, go }: ScreenProps) {
 
       <Section title={t('My vehicle')}>
         <div className="flex items-center gap-3 px-4 py-3">
-          <Vehicle type={v.driver.type} color={hasEv ? '#00b14f' : '#8a8f98'} size={44} />
           <div className="flex-1 leading-tight">
             <div className="font-semibold">{hasEv ? vt?.ev_model : `${v.driver.old_year} ${v.driver.old_vehicle}`}</div>
             <div className="text-xs text-mut">{hasEv ? t('Electric · EV360') : t('Fuel')}</div>

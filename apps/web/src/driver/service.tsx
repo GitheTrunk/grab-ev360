@@ -59,21 +59,21 @@ export default function Service({ v, catalog, busy, go, act }: ScreenProps) {
         </Card>
       )}
 
-      <div className="relative h-40 overflow-hidden rounded-2xl border border-line bg-[#eef3ef]" role="img" aria-label={t('Map of service centers')}>
+      <div className="relative h-40 overflow-hidden rounded-xl border border-line bg-[#eef3ef]" role="img" aria-label={t('Map of service centers')}>
         <svg className="absolute inset-0 h-full w-full" viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true">
           <path d="M0 48 Q30 40 50 52 T100 46" stroke="#cfe0f5" strokeWidth="7" fill="none" />
           <path d="M20 0 L35 100 M0 20 L100 30 M60 0 L70 100 M0 78 L100 70" stroke="#fff" strokeWidth="2.2" fill="none" />
         </svg>
-        {centers.map((c) => (
+        {centers.map((c, i) => (
           <button key={c.id} onClick={() => setSel(c.id)} style={{ left: `${c.x}%`, top: `${c.y}%` }} aria-label={c.name}
-            className={cx('absolute grid h-7 w-7 -translate-x-1/2 -translate-y-1/2 place-items-center rounded-full border-2 border-white bg-ink text-xs text-white shadow', sel === c.id && 'scale-125 bg-grab ring-2 ring-ink')}>🔧</button>
+            className={cx('absolute grid h-7 w-7 -translate-x-1/2 -translate-y-1/2 place-items-center rounded-full border-2 border-white bg-ink text-xs font-bold text-white shadow', sel === c.id && 'scale-125 bg-grab ring-2 ring-ink')}>{i + 1}</button>
         ))}
       </div>
 
       <div className="space-y-1.5">
-        {centers.map((c) => (
+        {centers.map((c, i) => (
           <button key={c.id} onClick={() => setSel(c.id)} className={cx('w-full rounded-xl border px-3 py-2 text-left text-sm', sel === c.id ? 'border-grab bg-grab-light/50' : 'border-line')}>
-            <span className="flex items-center justify-between gap-2"><b>{c.name}</b><span>★ {c.rating}</span></span>
+            <span className="flex items-center justify-between gap-2"><b>{i + 1}. {c.name}</b><span className="text-xs text-mut">{t('Rating {r}', { r: c.rating })}</span></span>
             <span className="text-mut">{c.area} · {c.hours}</span>
           </button>
         ))}

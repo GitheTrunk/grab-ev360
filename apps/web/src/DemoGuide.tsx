@@ -44,7 +44,7 @@ export default function DemoGuide({ onClose }: { onClose: () => void }) {
                 )}
               >
                 <span className={cx('grid h-5 w-5 shrink-0 place-items-center rounded-full text-[11px] font-bold', s.done ? 'bg-grab text-white' : 'bg-paper text-mut')}>
-                  {s.done ? '✓' : i + 1}
+                  {i + 1}
                 </span>
                 <span>
                   <b className="block text-[11px] uppercase tracking-wide text-mut">{t(s.who)}</b>
@@ -54,7 +54,7 @@ export default function DemoGuide({ onClose }: { onClose: () => void }) {
             </li>
           ))}
         </ol>
-        <button onClick={onClose} aria-label={t('Hide demo story')} className="rounded-lg px-2 py-1 text-mut hover:bg-paper">✕</button>
+        <button onClick={onClose} aria-label={t('Hide demo story')} className="rounded-lg px-2 py-1 text-sm font-semibold text-mut hover:bg-paper">{t('Hide')}</button>
       </div>
     </div>
   );

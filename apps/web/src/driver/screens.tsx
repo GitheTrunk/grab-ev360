@@ -1,7 +1,7 @@
 import { useState, type ReactElement } from 'react';
 import { api, money, type Catalog, type DriverView, type VType } from '../api';
 import { useT } from '../i18n';
-import { Battery, Button, Card, cx, Meter, Row, Tag, Vehicle } from '../ui';
+import { Battery, Button, Card, cx, Meter, Row, Tag, VehiclePhoto } from '../ui';
 import Service from './service';
 
 export type ScreenId = 'home' | 'savings' | 'trial' | 'offers' | 'switch' | 'pay' | 'charge' | 'service' | 'plans' | 'own' | 'market';
@@ -15,7 +15,7 @@ export interface ScreenProps {
   act: (fn: () => Promise<DriverView>, then?: ScreenId, toast?: string) => Promise<void>;
 }
 
-type Screen = { title: string; step: string; hint: string; render: (p: ScreenProps) => ReactElement };
+type Screen = { title: string; step: string; hint: string; sticker?: string; render: (p: ScreenProps) => ReactElement };
 
 const TRIAL_DAY = 9;
 
@@ -63,8 +63,7 @@ function Home({ v, go }: ScreenProps) {
       )}
       {nextBooking && (
         <Card className="flex items-center gap-3">
-          <span className="text-2xl" aria-hidden="true">🔧</span>
-          <div className="flex-1"><b>{t(nextBooking.service_name)}</b><div className="text-sm text-mut">{nextBooking.center} · {t(nextBooking.slot)}</div></div>
+          <div className="flex-1"><div className="text-xs font-semibold uppercase tracking-wide text-mut">{t('Upcoming service')}</div><b>{t(nextBooking.service_name)}</b><div className="text-sm text-mut">{nextBooking.center} · {t(nextBooking.slot)}</div></div>
           <Button variant="ghost" className="w-auto" onClick={() => go('service')}>{t('View')}</Button>
         </Card>
       )}
@@ -99,25 +98,50 @@ function Savings({ v, catalog, busy, go, act }: ScreenProps) {
           </button>
         ))}
       </div>
-      <Card>
-        <div className="text-mut">{t('From your last 30 days of trips, you could save')}</div>
-        <div className="text-3xl font-bold text-grab">{money(s.save_month)}<span className="text-base"> / {t('month')}</span></div>
-        <div className="mt-3 space-y-2 text-sm">
-          <div className="grid grid-cols-[100px_1fr_48px] items-center gap-2"><span>{t('Fuel + service')}</span><Meter pct={100} color="bg-alert" /><b className="text-right">{money(s.fuel_month)}</b></div>
-          <div className="grid grid-cols-[100px_1fr_48px] items-center gap-2"><span>{t('EV + service')}</span><Meter pct={(s.ev_month / s.fuel_month) * 100} /><b className="text-right">{money(s.ev_month)}</b></div>
+      <Card className="space-y-3">
+        <div className="text-sm text-mut">{t('From your last 30 days of trips')}</div>
+        <div className="grid grid-cols-2 gap-2">
+          <div className="rounded-xl bg-paper p-3">
+            <div className="text-sm font-semibold text-mut">{t('Petrol')}</div>
+            <div className="text-xl font-bold">{money(s.fuel_month)}<span className="text-sm font-medium text-mut">{t('/month')}</span></div>
+          </div>
+          <div className="rounded-xl bg-grab-light p-3">
+            <div className="text-sm font-semibold text-grab-dark">{t('EV')}</div>
+            <div className="text-xl font-bold">{money(s.ev_month)}<span className="text-sm font-medium text-mut">{t('/month')}</span></div>
+          </div>
         </div>
+        <div className="text-center text-3xl font-bold text-grab">+{money(s.save_month)}{t('/month')} <span className="text-lg">{t('saved')}</span></div>
+        <div className="space-y-1.5 text-xs text-mut" aria-hidden="true">
+          <div className="grid grid-cols-[52px_1fr] items-center gap-2"><span>{t('Petrol')}</span><div className="h-1.5 rounded-full bg-alert" style={{ width: '100%' }} /></div>
+          <div className="grid grid-cols-[52px_1fr] items-center gap-2"><span>{t('EV')}</span><div className="h-1.5 rounded-full bg-grab" style={{ width: `${(s.ev_month / s.fuel_month) * 100}%` }} /></div>
+        </div>
+        <p className="text-xs text-mut">{t('Fuel or electricity plus servicing. Estimates from your km per day.')}</p>
       </Card>
+      <div className="px-1 pt-1 text-sm font-bold">{t('What you get')}</div>
+      {[
+        { title: 'Lower running costs', text: 'Electricity costs much less than petrol for the same km.', tag: t('Save {amount}/month', { amount: money(s.save_month) }) },
+        { title: 'Less maintenance', text: 'No oil changes and fewer parts that wear out.', tag: t('Save {amount}/month', { amount: money(Math.max(0, v.vehicle.maint_fuel - v.vehicle.maint_ev)) }) },
+        { title: 'Free 2-week trial', text: 'Drive the {model} on real trips before you decide.', tag: t('Free'), vars: { model: v.vehicle.ev_model } },
+        { title: 'EV Points', text: 'Earn points on EV trips and use them for charging.', tag: t('+50 EV Points') },
+      ].map((b) => (
+        <Card key={b.title} className="flex items-center gap-3">
+          <div className="min-w-0 flex-1">
+            <b>{t(b.title)}</b>
+            <div className="text-sm text-mut">{t(b.text, b.vars)}</div>
+          </div>
+          <span className="shrink-0 rounded-full bg-grab-light px-2.5 py-1 text-xs font-bold text-grab-dark">{b.tag}</span>
+        </Card>
+      ))}
       <Card>
         <div className="flex items-center justify-between"><b>{t('Suggested EV')}</b><Tag>{v.vehicle.ev_model}</Tag></div>
         <Row label={t('Range fits your day')} value={<Tag>{t('Yes')}</Tag>} />
         <Row label={t('Reference price')} value={money(v.vehicle.ev_price)} />
       </Card>
       {cheapest !== null && (
-        <Card className="flex items-center gap-3">
-          <Vehicle type={v.driver.type} size={48} />
-          <div className="flex-1"><b>{t('Lower budget?')}</b><div className="text-sm text-mut">{t('Certified used from {price}', { price: money(cheapest) })}</div></div>
-          <Button variant="ghost" className="w-auto" onClick={() => go('market')}>{t('Browse')}</Button>
-        </Card>
+        <button onClick={() => go('market')} className="flex w-full items-center gap-3 rounded-xl border border-line bg-white p-4 text-left">
+          <div className="min-w-0 flex-1"><b>{t('Lower budget?')}</b><div className="text-sm text-mut">{t('Certified used from {price}', { price: money(cheapest) })}</div></div>
+          <span className="text-mut">›</span>
+        </button>
       )}
       {v.driver.stage === 'interested' ? (
         <Button disabled={busy} onClick={() => act(() => api.startTrial(), 'trial', t('Trial booked. Dealers will value your vehicle.'))}>{t('Join the free 2-week trial')}</Button>
@@ -185,22 +209,32 @@ function Offers({ v, busy, go, act }: ScreenProps) {
         <p className="mt-1 text-xs text-mut">{t('Your Grab Work Record replaces a credit history.')}</p>
       </Card>
       {v.offers.map((o, i) => (
-        <Card key={o.id} className={cx(o.status === 'accepted' && 'border-grab ring-1 ring-grab', o.status === 'declined' && 'opacity-50')}>
-          <div className="flex items-center justify-between">
-            <b>{o.dealer}</b>
+        <Card key={o.id} className={cx('space-y-2', o.status === 'accepted' && 'border-grab ring-1 ring-grab', o.status === 'declined' && 'opacity-50')}>
+          <VehiclePhoto type={o.type} label={o.ev_model} />
+          <div className="flex items-start justify-between gap-2">
+            <div>
+              <b className="text-lg">{o.dealer}</b>
+              <div className="text-sm text-mut">{o.ev_model} · {t('{n} months', { n: o.months })}</div>
+            </div>
             {o.status === 'accepted' ? <Tag>{t('Accepted')}</Tag> : i === 0 && !decided ? <Tag tone="sun">{t('Best value')}</Tag> : null}
           </div>
-          <Row label={o.ev_model} value={money(o.price)} />
+          <Row label={t('Price')} value={money(o.price)} />
           <Row label={t('Your {vehicle} trade-in', { vehicle: v.driver.old_vehicle })} value={<span className="text-grab">−{money(o.tradein_value)}</span>} />
-          <Row label={t('{n} months', { n: o.months })} value={`${money(o.daily, true)}${t('/day')}`} />
-          {!decided && (o.affordable
-            ? <Button className="mt-2" disabled={busy} onClick={() => act(() => api.acceptOffer(o.id), 'switch', t('Offer from {dealer} accepted', { dealer: o.dealer }))}>{t('Accept offer')}</Button>
-            : <div className="mt-2"><Tag tone="red">{t('Above your safe limit')}</Tag></div>)}
+          <div className={cx('rounded-xl px-3 py-2', o.affordable ? 'bg-grab-light' : 'bg-[#fde8e2]')}>
+            <div className="text-xl font-bold">{money(o.daily, true)}{t('/day')}</div>
+            <div className={cx('text-sm', o.affordable ? 'text-grab-dark' : 'text-alert')}>
+              {o.affordable
+                ? t('under your 30% cap ({cap}/day)', { cap: money(v.cap, true) })
+                : t('above your 30% cap ({cap}/day)', { cap: money(v.cap, true) })}
+            </div>
+          </div>
+          {!decided && o.affordable && (
+            <Button disabled={busy} onClick={() => act(() => api.acceptOffer(o.id), 'switch', t('Offer from {dealer} accepted', { dealer: o.dealer }))}>{t('Accept offer')}</Button>
+          )}
         </Card>
       ))}
       {waiting > 0 && !decided && (
-        <Card className="flex items-center gap-3 border-dashed">
-          <span className="h-3 w-3 animate-pulse rounded-full bg-sun" />
+        <Card className="border-dashed">
           <span className="text-sm text-mut">{t('Waiting for {n} more dealer(s) to send an offer…', { n: waiting })}</span>
         </Card>
       )}
@@ -230,7 +264,7 @@ function Switch({ v, busy, go, act }: ScreenProps) {
       <Card className="space-y-1.5 text-sm">
         <b className="text-base">{t('At the handover')}</b>
         {['Old vehicle papers transferred, value used as down payment', 'EV registered with an EV plate', 'Insurance starts the same day', 'Grab vehicle profile updated automatically'].map((x) => (
-          <div key={x} className="flex gap-2"><span className="text-grab">✓</span>{t(x)}</div>
+          <div key={x} className="border-l-2 border-grab pl-2.5">{t(x)}</div>
         ))}
       </Card>
       {done
@@ -285,7 +319,7 @@ function Charge({ catalog, toast }: ScreenProps) {
   const st = catalog.stations.find((s) => s.id === sel);
   return (
     <>
-      <div className="relative h-52 overflow-hidden rounded-2xl border border-line bg-[#eef3ef]" role="img" aria-label={t('Map of charging and swap stations in Phnom Penh')}>
+      <div className="relative h-52 overflow-hidden rounded-xl border border-line bg-[#eef3ef]" role="img" aria-label={t('Map of charging and swap stations in Phnom Penh')}>
         <svg className="absolute inset-0 h-full w-full" viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true">
           <path d="M0 48 Q30 40 50 52 T100 46" stroke="#cfe0f5" strokeWidth="7" fill="none" />
           <path d="M20 0 L35 100 M0 20 L100 30 M60 0 L70 100 M0 78 L100 70" stroke="#fff" strokeWidth="2.2" fill="none" />
@@ -298,12 +332,13 @@ function Charge({ catalog, toast }: ScreenProps) {
             style={{ left: `${s.x}%`, top: `${s.y}%` }}
             aria-label={s.name}
             className={cx('absolute grid h-7 w-7 -translate-x-1/2 -translate-y-1/2 place-items-center rounded-full border-2 border-white text-xs font-bold text-white shadow', s.kind === 'swap' ? 'bg-[#2a6fdb]' : 'bg-grab', sel === s.id && 'scale-125 ring-2 ring-ink', s.free === 0 && 'bg-mut')}
-          >{s.kind === 'swap' ? 'S' : '⚡'}</button>
+          >{catalog.stations.indexOf(s) + 1}</button>
         ))}
       </div>
+      <div className="flex gap-3 text-xs text-mut"><span><b className="text-grab">{t('Green')}</b> {t('charger')}</span><span><b className="text-[#2a6fdb]">{t('Blue')}</b> {t('battery swap')}</span><span><b>{t('Grey')}</b> {t('full')}</span></div>
       {st && (
         <Card>
-          <div className="flex items-center justify-between gap-2"><b>{st.name}</b><Tag tone={st.kind === 'swap' ? 'blue' : 'green'}>{st.kind === 'swap' ? t('Battery swap') : t('Charger')}</Tag></div>
+          <div className="flex items-center justify-between gap-2"><b>{catalog.stations.indexOf(st) + 1}. {st.name}</b><Tag tone={st.kind === 'swap' ? 'blue' : 'green'}>{st.kind === 'swap' ? t('Battery swap') : t('Charger')}</Tag></div>
           <Row label={st.area} value={st.price} />
           <Row label={t('Free now')} value={<Tag tone={st.free ? 'green' : 'red'}>{t('{free} of {total}', { free: st.free, total: st.total })}</Tag>} />
           <Button className="mt-2" disabled={!st.free} onClick={() => toast(t('Paid with KHQR at {name}', { name: st.name }))}>{st.free ? t('Reserve and pay with KHQR') : t('Full right now')}</Button>
@@ -312,7 +347,7 @@ function Charge({ catalog, toast }: ScreenProps) {
       <div className="space-y-1.5">
         {catalog.stations.filter((s) => s.id !== sel).map((s) => (
           <button key={s.id} onClick={() => setSel(s.id)} className="flex w-full items-center justify-between rounded-xl border border-line px-3 py-2 text-left text-sm">
-            <span>{s.name}<small className="block text-mut">{s.area} · {s.price}</small></span>
+            <span>{catalog.stations.indexOf(s) + 1}. {s.name}<small className="block text-mut">{s.area} · {s.price}</small></span>
             <Tag tone={s.free ? 'green' : 'red'}>{t('{n} free', { n: s.free })}</Tag>
           </button>
         ))}
@@ -333,8 +368,8 @@ function Plans({ v, catalog, busy, act }: ScreenProps) {
           <Card key={p.id} className={cx(mine && 'border-grab ring-1 ring-grab')}>
             <div className="flex items-center justify-between"><b className="text-lg">{p.name}</b>{mine ? <Tag>{t('Your plan')}</Tag> : <Tag tone="grey">{t(p.steps.split(' · ')[0])}</Tag>}</div>
             <div className="text-sm text-mut">{t(p.audience)}</div>
-            <ul className="my-2 space-y-1 text-sm">
-              {p.gets.map((g) => <li key={g} className="flex gap-2"><span className="text-grab">✓</span>{t(g)}</li>)}
+            <ul className="my-2 list-disc space-y-1 pl-5 text-sm marker:text-grab">
+              {p.gets.map((g) => <li key={g}>{t(g)}</li>)}
             </ul>
             <Row label={t('You pay')} value={t(p.driver_pays)} />
             <div className="mt-2 rounded-lg bg-paper px-3 py-2 text-xs"><b>{t('Example:')}</b> {t(p.example)}</div>
@@ -402,8 +437,8 @@ function Market({ v, busy, act }: ScreenProps) {
         const save = Math.round((1 - l.price / v.vehicle.ev_price) * 100);
         return (
           <Card key={l.id} className={cx(mine && 'border-grab ring-1 ring-grab')}>
+            <VehiclePhoto type={l.type} label={`${l.year} ${l.model}`} className="mb-2 h-28 w-full" />
             <div className="flex items-start gap-3">
-              <Vehicle type={l.type} />
               <div className="flex-1">
                 <div className="flex items-center justify-between gap-2"><b>{l.year} {l.model}</b><Tag>{t('Certified')}</Tag></div>
                 <div className="text-sm text-mut">{l.dealer} · {l.km.toLocaleString()} km</div>
@@ -425,15 +460,15 @@ function Market({ v, busy, act }: ScreenProps) {
 }
 
 export const SCREENS: Record<ScreenId, Screen> = {
-  home: { title: 'Today', step: 'Interest & savings check', hint: 'Pop-up in Grab Driver', render: Home },
+  home: { title: 'Today', step: 'Interest & savings check', hint: 'Pop-up in Grab Driver', sticker: '01-savings-check', render: Home },
   savings: { title: 'My EV savings', step: 'Savings from my trips', hint: 'Fuel vs electricity', render: Savings },
-  trial: { title: 'Free trial', step: 'Free 2-week trial', hint: 'Dealers value the old vehicle', render: Trial },
-  offers: { title: 'Day 14 · Your offers', step: 'Plan & offer, day 14', hint: '30% check, live dealer offers', render: Offers },
-  switch: { title: 'Switch & register', step: 'Switch & register', hint: 'Book the handover', render: Switch },
-  pay: { title: 'My EV', step: 'Pay & drive', hint: 'Daily installment from earnings', render: Pay },
-  charge: { title: 'Charge', step: 'Charge', hint: 'Map, KHQR payment', render: Charge },
+  trial: { title: 'Free trial', step: 'Free 2-week trial', hint: 'Dealers value the old vehicle', sticker: '02-free-trial', render: Trial },
+  offers: { title: 'Day 14 · Your offers', step: 'Plan & offer, day 14', hint: '30% check, live dealer offers', sticker: '03-plan-offer', render: Offers },
+  switch: { title: 'Switch & register', step: 'Switch & register', hint: 'Book the handover', sticker: '04-switch-register', render: Switch },
+  pay: { title: 'My EV', step: 'Pay & drive', hint: 'Daily installment from earnings', sticker: '05-pay-drive', render: Pay },
+  charge: { title: 'Charge', step: 'Charge', hint: 'Map, KHQR payment', sticker: '06-charge', render: Charge },
   service: { title: 'Service center', step: 'Service & repair', hint: 'Book a partner service center', render: Service },
-  plans: { title: 'Service plans', step: 'Care & service plans', hint: 'Start, Care, Next, Fleet', render: Plans },
-  own: { title: 'Own it', step: 'Own, resell, upgrade', hint: 'Battery certificate, resale', render: Own },
-  market: { title: 'Used EVs', step: 'Used EV marketplace', hint: 'Certified second-hand EVs', render: Market },
+  plans: { title: 'Service plans', step: 'Care & service plans', hint: 'Start, Care, Next, Fleet', sticker: '07-care-insure', render: Plans },
+  own: { title: 'Own it', step: 'Own, resell, upgrade', hint: 'Battery certificate, resale', sticker: '08-own-it', render: Own },
+  market: { title: 'Used EVs', step: 'Used EV marketplace', hint: 'Certified second-hand EVs', sticker: '09-resell-upgrade', render: Market },
 };

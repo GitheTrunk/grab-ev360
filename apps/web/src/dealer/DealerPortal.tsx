@@ -3,7 +3,7 @@ import { api, ago, DEFAULT_DEALER_ID, money, type BookingStatus, type DealerView
 import { useAction, useLive } from '../hooks';
 import { useT } from '../i18n';
 import { STATUS_LABEL, STATUS_TONE } from '../driver/service';
-import { Battery, Button, Card, cx, ErrorNote, Tag, Vehicle } from '../ui';
+import { Battery, Button, Card, cx, ErrorNote, Tag, VehiclePhoto } from '../ui';
 
 const WORK_DAYS = 26;
 const field = 'mt-1 w-full rounded-xl border border-line bg-white px-3 py-2 outline-none focus:border-grab focus:ring-1 focus:ring-grab';
@@ -11,8 +11,8 @@ const field = 'mt-1 w-full rounded-xl border border-line bg-white px-3 py-2 outl
 function Stat({ label, value, note }: { label: string; value: string | number; note?: string }) {
   return (
     <Card>
-      <div className="text-sm text-mut">{label}</div>
-      <div className="text-2xl font-bold">{value}</div>
+      <div className="text-3xl font-bold leading-none text-ink">{value}</div>
+      <div className="mt-1.5 text-sm font-semibold">{label}</div>
       {note && <div className="text-xs text-mut">{note}</div>}
     </Card>
   );
@@ -121,7 +121,7 @@ function ServiceBookings({ v, onDone }: { v: DealerView; onDone: (v: DealerView)
       <div className="flex flex-wrap items-end justify-between gap-2">
         <div>
           <h2 className="text-lg font-bold">{t('Service bookings')}</h2>
-          <div className="text-sm text-mut">{v.service_center.name} · {v.service_center.area} · {v.service_center.hours} · ★ {v.service_center.rating}</div>
+          <div className="text-sm text-mut">{v.service_center.name} · {v.service_center.area} · {v.service_center.hours} · {t('Rating {r}', { r: v.service_center.rating })}</div>
         </div>
         <Tag tone={open.length ? 'sun' : 'grey'}>{t('{n} open', { n: open.length })}</Tag>
       </div>
@@ -190,10 +190,10 @@ export default function DealerPortal() {
       </div>
 
       <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
-        <Stat label={t('Open trade-in requests')} value={openReq.length} note={t('Drivers in a free trial')} />
-        <Stat label={t('Offers sent')} value={v.offers.length} note={t('{n} accepted', { n: v.offers.filter((o) => o.status === 'accepted').length })} />
-        <Stat label={t('Live used listings')} value={liveListings} note={t('{n} test ride leads', { n: leads })} />
-        <Stat label={t('Fees owed to Grab')} value={money(v.fees_owed.referral + v.fees_owed.resale + v.fees_owed.service)} note={t('Only on completed sales and services')} />
+        <Stat label={t('open trade-in requests')} value={openReq.length} note={t('Drivers in a free trial')} />
+        <Stat label={t('offers sent')} value={v.offers.length} note={t('{n} accepted', { n: v.offers.filter((o) => o.status === 'accepted').length })} />
+        <Stat label={t('used EVs listed')} value={liveListings} note={t('{n} test ride leads', { n: leads })} />
+        <Stat label={t('fees owed to Grab')} value={money(v.fees_owed.referral + v.fees_owed.resale + v.fees_owed.service)} note={t('Only on completed sales and services')} />
       </div>
 
       <div className="grid items-start gap-6 lg:grid-cols-[minmax(0,1.3fr)_minmax(0,1fr)]">
@@ -206,7 +206,7 @@ export default function DealerPortal() {
             return (
               <Card key={r.id} className={cx(r.driver === 'Sokha' && r.status === 'requested' && !r.my_offer && 'border-grab ring-1 ring-grab')}>
                 <div className="flex flex-wrap items-center gap-3">
-                  <Vehicle type={r.type} color="#617066" size={52} />
+                  <VehiclePhoto type={r.type} ev={false} className="h-16 w-24 shrink-0" size={80} />
                   <div className="flex-1">
                     <b>{r.driver}</b> · {r.year} {r.vehicle}
                     <div className="text-sm text-mut">{t('Earns {earn}/day · safe limit {cap}/day', { earn: money(r.earn_day ?? 0), cap: money(r.cap ?? 0, true) })} · {ago(r.created_at)}</div>
@@ -238,7 +238,7 @@ export default function DealerPortal() {
       <section className="space-y-3">
         <h2 className="text-lg font-bold">{t('My listings and leads')}</h2>
         <ErrorNote error={sold.error} />
-        <div className="overflow-x-auto rounded-2xl border border-line bg-white">
+        <div className="overflow-x-auto rounded-xl border border-line bg-white">
           <table className="w-full min-w-[640px] text-sm">
             <thead className="bg-paper text-left text-mut">
               <tr><th className="px-4 py-2">{t('Vehicle')}</th><th className="px-4 py-2">{t('Battery')}</th><th className="px-4 py-2">{t('Price')}</th><th className="px-4 py-2">{t('Status')}</th><th className="px-4 py-2">{t('Lead')}</th><th className="px-4 py-2" /></tr>

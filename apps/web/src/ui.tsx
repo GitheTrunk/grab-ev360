@@ -6,7 +6,7 @@ export function Card({ children, className, tone }: { children: ReactNode; class
   return (
     <div
       className={cx(
-        'rounded-2xl p-4 pop',
+        'rounded-xl p-4 pop',
         tone === 'hero' ? 'bg-grab text-white' : tone === 'soft' ? 'bg-grab-light' : 'bg-white border border-line',
         className,
       )}
@@ -69,12 +69,20 @@ export function ErrorNote({ error }: { error: string | null }) {
 export function Battery({ pct }: { pct: number }) {
   const c = pct >= 90 ? 'bg-grab' : pct >= 80 ? 'bg-sun' : 'bg-alert';
   return (
-    <span className="inline-flex items-center gap-1.5 text-sm font-semibold">
-      <span className="relative inline-block h-3 w-6 rounded-[3px] border-2 border-ink/70 after:absolute after:-right-[4px] after:top-[2px] after:h-1 after:w-[2px] after:bg-ink/70">
-        <span className={cx('absolute inset-y-0 left-0', c)} style={{ width: `${pct}%` }} />
-      </span>
+    <span className="inline-flex items-center gap-2 text-sm font-semibold">
+      <span className="h-1.5 w-12 overflow-hidden rounded-full bg-paper"><span className={cx('block h-full rounded-full', c)} style={{ width: `${pct}%` }} /></span>
       {pct}%
     </span>
+  );
+}
+
+/** A vehicle shown like a listing photo: a light rounded frame with the side-view picture. */
+export function VehiclePhoto({ type, label, ev = true, className, size = 150 }: { type: '2W' | '3W' | '4W'; label?: string; ev?: boolean; className?: string; size?: number }) {
+  return (
+    <figure className={cx('relative grid place-items-center overflow-hidden rounded-xl bg-gradient-to-b from-[#f4f7f5] to-[#e7eee9]', className ?? 'h-28 w-full')}>
+      <Vehicle type={type} color={ev ? '#00b14f' : '#8a8f98'} size={size} />
+      {label && <figcaption className="absolute bottom-1.5 left-2 rounded-md bg-white/90 px-1.5 text-[11px] font-semibold text-ink">{label}</figcaption>}
+    </figure>
   );
 }
 

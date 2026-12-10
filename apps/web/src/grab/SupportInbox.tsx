@@ -70,7 +70,7 @@ export default function SupportInbox({ tickets, open, busy, reply }: {
               </div>
               <div className="scroll-thin max-h-56 space-y-1.5 overflow-y-auto">
                 {cur.messages.map((m, i) => (
-                  <div key={i} className={cx('max-w-[85%] rounded-2xl px-3 py-2 text-sm', m.from === 'agent' ? 'ml-auto bg-grab text-white' : 'bg-paper')}>
+                  <div key={i} className={cx('max-w-[85%] rounded-xl px-3 py-2 text-sm', m.from === 'agent' ? 'ml-auto bg-grab text-white' : 'bg-paper')}>
                     {m.text}
                     <div className={cx('text-[10px]', m.from === 'agent' ? 'text-white/75' : 'text-mut')}>{m.from === 'agent' ? t('Grab support') : cur.driver} · {ago(m.at)}</div>
                   </div>
