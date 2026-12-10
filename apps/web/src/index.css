@@ -1,7 +1,7 @@
 @import "tailwindcss";
 
 @theme {
-  --font-sans: Inter, "Noto Sans Khmer", ui-sans-serif, system-ui, sans-serif;
+  --font-sans: Inter, "Kantumruy Pro", ui-sans-serif, system-ui, sans-serif;
   --color-grab: #00b14f;
   --color-grab-dark: #00803a;
   --color-grab-light: #e6f7ee;
@@ -9,7 +9,9 @@
   --color-mut: #617066;
   --color-line: #e3e9e5;
   --color-paper: #f2f5f3;
-  --color-sun: #ffc93c;
+  --color-sun: #ff8a1f;
+  --color-sun-light: #ffead8;
+  --color-sun-dark: #b4480a;
   --color-alert: #e4572e;
 }
 

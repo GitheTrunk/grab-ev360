@@ -6,7 +6,7 @@ import SupportInbox from './SupportInbox';
 
 const ACTOR: Record<string, [string, string]> = {
   driver: ['Driver', 'bg-[#e4edfb] text-[#2a6fdb]'],
-  dealer: ['Dealer', 'bg-[#fff4d6] text-[#8a6100]'],
+  dealer: ['Dealer', 'bg-sun-light text-sun-dark'],
   grab: ['Grab', 'bg-grab-light text-grab-dark'],
   system: ['System', 'bg-paper text-mut'],
 };
