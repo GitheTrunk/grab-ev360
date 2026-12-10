@@ -210,7 +210,7 @@ function Offers({ v, busy, go, act }: ScreenProps) {
       </Card>
       {v.offers.map((o, i) => (
         <Card key={o.id} className={cx('space-y-2', o.status === 'accepted' && 'border-grab ring-1 ring-grab', o.status === 'declined' && 'opacity-50')}>
-          <VehiclePhoto type={o.type} label={o.ev_model} />
+          <VehiclePhoto type={o.type} model={o.ev_model} label={o.ev_model} />
           <div className="flex items-start justify-between gap-2">
             <div>
               <b className="text-lg">{o.dealer}</b>
@@ -437,7 +437,7 @@ function Market({ v, busy, act }: ScreenProps) {
         const save = Math.round((1 - l.price / v.vehicle.ev_price) * 100);
         return (
           <Card key={l.id} className={cx(mine && 'border-grab ring-1 ring-grab')}>
-            <VehiclePhoto type={l.type} label={`${l.year} ${l.model}`} className="mb-2 h-28 w-full" />
+            <VehiclePhoto type={l.type} model={l.model} label={`${l.year} ${l.model}`} className="mb-2 h-28 w-full" />
             <div className="flex items-start gap-3">
               <div className="flex-1">
                 <div className="flex items-center justify-between gap-2"><b>{l.year} {l.model}</b><Tag>{t('Certified')}</Tag></div>

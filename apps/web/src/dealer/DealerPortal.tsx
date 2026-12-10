@@ -199,7 +199,7 @@ export default function DealerPortal() {
             return (
               <Card key={r.id} className={cx(r.driver === 'Sokha' && r.status === 'requested' && !r.my_offer && 'border-grab ring-1 ring-grab')}>
                 <div className="flex flex-wrap items-center gap-3">
-                  <VehiclePhoto type={r.type} ev={false} className="h-16 w-24 shrink-0" size={80} />
+                  <VehiclePhoto type={r.type} model={r.vehicle} ev={false} className="h-16 w-24 shrink-0" size={80} />
                   <div className="flex-1">
                     <b>{r.driver}</b> · {r.year} {r.vehicle}
                     <div className="text-sm text-mut">{t('Earns {earn}/day · safe limit {cap}/day', { earn: money(r.earn_day ?? 0), cap: money(r.cap ?? 0, true) })} · {ago(r.created_at)}</div>

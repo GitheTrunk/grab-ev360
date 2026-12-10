@@ -89,11 +89,22 @@ export function Battery({ pct }: { pct: number }) {
   );
 }
 
-/** A vehicle shown like a listing photo: a light rounded frame with the side-view picture. */
-export function VehiclePhoto({ type, label, ev = true, className, size = 150 }: { type: '2W' | '3W' | '4W'; label?: string; ev?: boolean; className?: string; size?: number }) {
+/**
+ * Real vehicle photos in public/vehicles, by model name. Add a file there and list it here;
+ * models without a photo fall back to the drawing.
+ */
+export const VEHICLE_PHOTOS: Record<string, string> = {
+  // 'ONiON T1': '/vehicles/onion-t1.jpg',
+};
+
+/** A vehicle shown like a listing photo: the real photo when we have one, otherwise the side-view drawing. */
+export function VehiclePhoto({ type, model, label, ev = true, className, size = 150 }: { type: '2W' | '3W' | '4W'; model?: string; label?: string; ev?: boolean; className?: string; size?: number }) {
+  const photo = model ? VEHICLE_PHOTOS[model] : undefined;
   return (
     <figure className={cx('relative grid place-items-center overflow-hidden rounded-xl bg-gradient-to-b from-[#f4f7f5] to-[#e7eee9]', className ?? 'h-28 w-full')}>
-      <Vehicle type={type} color={ev ? '#00b14f' : '#8a8f98'} size={size} />
+      {photo
+        ? <img src={photo} alt={model} className="absolute inset-0 h-full w-full object-cover" />
+        : <Vehicle type={type} color={ev ? '#00b14f' : '#8a8f98'} size={size} />}
       {label && <figcaption className="absolute bottom-1.5 left-2 rounded-md bg-white/90 px-1.5 text-[11px] font-semibold text-ink">{label}</figcaption>}
     </figure>
   );

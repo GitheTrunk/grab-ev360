@@ -83,7 +83,7 @@ export default function GrabDashboard() {
             return (
               <Card key={l.id}>
                 <div className="flex flex-wrap items-center gap-3">
-                  <VehiclePhoto type={l.type} className="h-16 w-24 shrink-0" size={80} />
+                  <VehiclePhoto type={l.type} model={l.model} className="h-16 w-24 shrink-0" size={80} />
                   <div className="flex-1">
                     <b>{l.year} {l.model}</b> · {l.dealer}
                     <div className="text-sm text-mut">{l.km.toLocaleString()} km · {money(l.price)} · {ago(l.created_at)}{l.seller_id ? ` · ${t('EV360 driver resale')}` : ''}</div>
