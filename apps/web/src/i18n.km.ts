@@ -605,11 +605,4 @@ export const KM: Record<string, string> = {
   'Grab partner discount saved you {amount}.': 'ការបញ្ចុះតម្លៃពីដៃគូ Grab បានសន្សំឱ្យអ្នក {amount}។',
   'Full price, no Grab discount at this station.': 'តម្លៃពេញ គ្មានការបញ្ចុះតម្លៃ Grab នៅស្ថានីយនេះទេ។',
   'Grab −{pct}%': 'Grab −{pct}%',
-  // Plans: driver sees own costs; Grab sees who pays Grab
-  'One plan for each stage of your EV. Here is what you get and what you pay.': 'គម្រោងមួយសម្រាប់ដំណាក់កាលនីមួយៗនៃ EV របស់អ្នក។ នេះជាអ្វីដែលអ្នកទទួលបាន និងអ្វីដែលអ្នកបង់។',
-  'Free. You only pay for the EV you choose, after the trial.': 'ឥតគិតថ្លៃ។ អ្នកបង់តែលើ EV ដែលអ្នកជ្រើសរើស បន្ទាប់ពីសាកល្បង។',
-  'About $7.50 a month, taken from your Grab earnings together with your daily payment.': 'ប្រហែល $7.50 ក្នុងមួយខែ កាត់ពីប្រាក់ចំណូល Grab របស់អ្នក រួមជាមួយការបង់ប្រចាំថ្ងៃ។',
-  'Free. The dealer handles the resale or upgrade for you.': 'ឥតគិតថ្លៃ។ អ្នកលក់ជួយរៀបចំការលក់បន្ត ឬដំឡើងជូនអ្នក។',
-  'Who pays Grab, by plan': 'អ្នកណាបង់ឱ្យ Grab តាមគម្រោង',
-  'Shown to Grab only. Drivers see what they get and what they pay.': 'បង្ហាញតែចំពោះ Grab ប៉ុណ្ណោះ។ អ្នកបើកបរឃើញតែអ្វីដែលពួកគេទទួលបាន និងអ្វីដែលពួកគេបង់។',
 };

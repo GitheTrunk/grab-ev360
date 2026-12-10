@@ -314,19 +314,12 @@ function Pay({ v, busy, go, act }: ScreenProps) {
 }
 
 // ---------- 8. Plans ----------
-/** What each plan means for the driver's own pocket. What Grab earns is shown on the Grab dashboard only. */
-const DRIVER_NOTE: Record<string, string> = {
-  start: 'Free. You only pay for the EV you choose, after the trial.',
-  care: 'About $7.50 a month, taken from your Grab earnings together with your daily payment.',
-  next: 'Free. The dealer handles the resale or upgrade for you.',
-};
-
 function Plans({ v, catalog, busy, act }: ScreenProps) {
   const t = useT();
   return (
     <>
-      <p className="text-sm text-mut">{t('One plan for each stage of your EV. Here is what you get and what you pay.')}</p>
-      {catalog.plans.filter((p) => p.id !== 'fleet').map((p) => {
+      <p className="text-sm text-mut">{t('One plan for each part of the EV lifecycle. Drivers pay little; dealers and partners pay when something happens.')}</p>
+      {catalog.plans.map((p) => {
         const mine = v.plan?.id === p.id;
         return (
           <Card key={p.id} className={cx(mine && 'border-grab ring-1 ring-grab')}>
@@ -336,7 +329,7 @@ function Plans({ v, catalog, busy, act }: ScreenProps) {
               {p.gets.map((g) => <li key={g}>{t(g)}</li>)}
             </ul>
             <Row label={t('You pay')} value={t(p.driver_pays)} />
-            {DRIVER_NOTE[p.id] && <p className="mt-2 rounded-lg bg-paper px-3 py-2 text-xs">{t(DRIVER_NOTE[p.id])}</p>}
+            <div className="mt-2 rounded-lg bg-paper px-3 py-2 text-xs"><b>{t('Example:')}</b> {t(p.example)}</div>
             {!mine && p.id !== 'fleet' && (
               <Button variant="ghost" className="mt-2" disabled={busy} onClick={() => act(() => api.setPlan(p.id), undefined, t('Switched to {plan}', { plan: p.name }))}>{t('Choose {plan}', { plan: p.name })}</Button>
             )}
