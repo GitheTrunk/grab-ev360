@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react';
 import { ago, api, type TicketChannel, type TicketStatus } from '../api';
 import { useT } from '../i18n';
 import { Button, Card, cx, Tag } from '../ui';
+import Guides from './guides';
 import type { ScreenProps } from './screens';
 
 const FAQ: [string, string][] = [
@@ -200,6 +201,8 @@ export default function Help({ v, catalog, busy, act, go, toast }: ScreenProps) 
           ))}
         </div>
       )}
+
+      <Guides />
 
       <div className="space-y-2">
         <h3 className="px-1 text-sm font-bold">{t('Quick answers')}</h3>
