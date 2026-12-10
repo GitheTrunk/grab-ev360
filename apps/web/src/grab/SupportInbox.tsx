@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import { ago, type GrabView } from '../api';
 import { useT } from '../i18n';
-import { Button, Card, cx, Tag } from '../ui';
+import { Button, Card, cx, Panel, Tag } from '../ui';
 import { CHANNEL_LABEL, TICKET_LABEL, TICKET_TONE } from '../driver/help';
 
 const CANNED = [
@@ -31,16 +31,12 @@ export default function SupportInbox({ tickets, open, busy, reply }: {
   };
 
   return (
-    <div className="space-y-3">
-      <div className="flex items-center justify-between pt-3">
-        <h2 className="text-lg font-bold">{t('Driver support')}</h2>
-        <Tag tone={open ? 'sun' : 'grey'}>{t('{n} waiting', { n: open })}</Tag>
-      </div>
+    <Panel title={t('Driver support')} aside={<Tag tone={open ? 'sun' : 'grey'}>{t('{n} waiting', { n: open })}</Tag>}>
       {!tickets.length ? (
         <Card className="text-sm text-mut">{t('No driver questions yet. When a driver asks for help in the app, it appears here.')}</Card>
       ) : (
-        <Card className="grid gap-0 p-0! md:grid-cols-[minmax(0,2fr)_minmax(0,3fr)]">
-          <ul className="scroll-thin max-h-[420px] divide-y divide-line overflow-y-auto border-b border-line md:border-b-0 md:border-r">
+        <Card className="grid gap-0 p-0!">
+          <ul className="scroll-thin max-h-56 divide-y divide-line overflow-y-auto border-b border-line">
             {tickets.map((x) => (
               <li key={x.id}>
                 <button
@@ -107,6 +103,6 @@ export default function SupportInbox({ tickets, open, busy, reply }: {
           )}
         </Card>
       )}
-    </div>
+    </Panel>
   );
 }

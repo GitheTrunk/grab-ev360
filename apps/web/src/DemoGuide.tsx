@@ -30,7 +30,7 @@ export default function DemoGuide({ onClose }: { onClose: () => void }) {
 
   return (
     <div className="border-b border-line bg-white">
-      <div className="mx-auto flex max-w-7xl items-start gap-3 px-4 py-3">
+      <div className="mx-auto flex max-w-7xl items-start gap-3 px-4 py-2">
         <div className="hidden w-28 shrink-0 pt-1 text-sm font-bold md:block">{t('Demo story')}<div className="text-xs font-normal text-mut">{t('about 2 minutes')}</div></div>
         <ol className="grid flex-1 grid-cols-2 gap-2 md:grid-cols-3 xl:grid-cols-6">
           {steps.map((s, i) => (
@@ -38,7 +38,7 @@ export default function DemoGuide({ onClose }: { onClose: () => void }) {
               <Link
                 to={s.role}
                 className={cx(
-                  'flex h-full gap-2 rounded-xl border px-2.5 py-2 text-xs leading-snug transition hover:border-grab',
+                  'flex h-full gap-2 rounded-xl border px-2.5 py-1.5 text-xs leading-snug transition hover:border-grab',
                   s.done ? 'border-grab-light bg-grab-light/60' : i === next ? 'border-grab ring-1 ring-grab' : 'border-line',
                   loc.pathname === s.role && !s.done && i === next && 'bg-[#fffbea]',
                 )}
@@ -46,9 +46,9 @@ export default function DemoGuide({ onClose }: { onClose: () => void }) {
                 <span className={cx('grid h-5 w-5 shrink-0 place-items-center rounded-full text-[11px] font-bold', s.done ? 'bg-grab text-white' : 'bg-paper text-mut')}>
                   {i + 1}
                 </span>
-                <span>
-                  <b className="block text-[11px] uppercase tracking-wide text-mut">{t(s.who)}</b>
-                  {t(s.text)}
+                <span className="min-w-0">
+                  <b className="block text-[10px] uppercase tracking-wide text-mut">{t(s.who)}</b>
+                  <span className="line-clamp-2">{t(s.text)}</span>
                 </span>
               </Link>
             </li>

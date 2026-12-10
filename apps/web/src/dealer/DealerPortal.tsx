@@ -3,7 +3,7 @@ import { api, ago, DEFAULT_DEALER_ID, money, type BookingStatus, type DealerView
 import { useAction, useLive } from '../hooks';
 import { useT } from '../i18n';
 import { STATUS_LABEL, STATUS_TONE } from '../driver/service';
-import { Battery, Button, Card, cx, ErrorNote, Tag, VehiclePhoto } from '../ui';
+import { Battery, Button, Card, cx, ErrorNote, Panel, Tag, VehiclePhoto } from '../ui';
 
 const WORK_DAYS = 26;
 const field = 'mt-1 w-full rounded-xl border border-line bg-white px-3 py-2 outline-none focus:border-grab focus:ring-1 focus:ring-grab';
@@ -117,17 +117,11 @@ function ServiceBookings({ v, onDone }: { v: DealerView; onDone: (v: DealerView)
   const open = v.bookings.filter((b) => !['done', 'cancelled'].includes(b.status));
   const closed = v.bookings.filter((b) => ['done', 'cancelled'].includes(b.status));
   return (
-    <section className="space-y-3">
-      <div className="flex flex-wrap items-end justify-between gap-2">
-        <div>
-          <h2 className="text-lg font-bold">{t('Service bookings')}</h2>
-          <div className="text-sm text-mut">{v.service_center.name} · {v.service_center.area} · {v.service_center.hours} · {t('Rating {r}', { r: v.service_center.rating })}</div>
-        </div>
-        <Tag tone={open.length ? 'sun' : 'grey'}>{t('{n} open', { n: open.length })}</Tag>
-      </div>
+    <Panel title={t('Service bookings')} aside={<Tag tone={open.length ? 'sun' : 'grey'}>{t('{n} open', { n: open.length })}</Tag>}>
+      <div className="text-sm text-mut">{v.service_center.name} · {v.service_center.area} · {v.service_center.hours} · {t('Rating {r}', { r: v.service_center.rating })}</div>
       <ErrorNote error={act.error} />
       {v.bookings.length === 0 && <Card className="text-mut">{t('No bookings yet. Drivers book from the Service tab in their app.')}</Card>}
-      <div className="grid gap-3 md:grid-cols-2">
+      <div className="grid gap-3">
         {[...open, ...closed].map((b) => (
           <Card key={b.id} className={cx(b.driver === 'Sokha' && b.status === 'requested' && 'border-grab ring-1 ring-grab', ['done', 'cancelled'].includes(b.status) && 'opacity-60')}>
             <div className="flex items-start justify-between gap-2">
@@ -154,7 +148,7 @@ function ServiceBookings({ v, onDone }: { v: DealerView; onDone: (v: DealerView)
           </Card>
         ))}
       </div>
-    </section>
+    </Panel>
   );
 }
 
@@ -173,11 +167,11 @@ export default function DealerPortal() {
   const leads = v.listings.filter((l) => l.status === 'reserved').length;
 
   return (
-    <div className="space-y-6">
-      <div className="flex flex-wrap items-end justify-between gap-4">
+    <div className="flex flex-col gap-4 lg:h-full">
+      <div className="flex shrink-0 flex-wrap items-end justify-between gap-4">
         <div>
           <div className="text-sm text-mut">{t('EV dealer portal')}</div>
-          <h1 className="flex items-center gap-2 text-2xl font-bold">
+          <h1 className="flex items-center gap-2 text-xl font-bold">
             <span className="h-3 w-3 rounded-full" style={{ background: v.dealer.color }} />{v.dealer.name}
           </h1>
           <div className="text-sm text-mut">{v.dealer.area} · {t('sells {types}', { types: v.dealer.types.join(', ') })}</div>
@@ -189,16 +183,15 @@ export default function DealerPortal() {
         </label>
       </div>
 
-      <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
+      <div className="grid shrink-0 grid-cols-2 gap-3 lg:grid-cols-4">
         <Stat label={t('open trade-in requests')} value={openReq.length} note={t('Drivers in a free trial')} />
         <Stat label={t('offers sent')} value={v.offers.length} note={t('{n} accepted', { n: v.offers.filter((o) => o.status === 'accepted').length })} />
         <Stat label={t('used EVs listed')} value={liveListings} note={t('{n} test ride leads', { n: leads })} />
         <Stat label={t('fees owed to Grab')} value={money(v.fees_owed.referral + v.fees_owed.resale + v.fees_owed.service)} note={t('Only on completed sales and services')} />
       </div>
 
-      <div className="grid items-start gap-6 lg:grid-cols-[minmax(0,1.3fr)_minmax(0,1fr)]">
-        <section className="space-y-3">
-          <h2 className="text-lg font-bold">{t('Trade-in requests from trial drivers')}</h2>
+      <div className="grid gap-5 lg:min-h-0 lg:flex-1 lg:grid-cols-3">
+        <Panel title={t('Trade-in requests from trial drivers')}>
           {v.requests.length === 0 && <Card className="text-mut">{t('No requests for {types} yet. They appear when a driver joins a free trial.', { types: v.dealer.types.join(', ') })}</Card>}
           {v.requests.map((r) => {
             const accepted = r.my_offer?.status === 'accepted';
@@ -225,44 +218,36 @@ export default function DealerPortal() {
               </Card>
             );
           })}
-        </section>
+        </Panel>
 
-        <section className="space-y-3">
-          <h2 className="text-lg font-bold">{t('Post a used EV')}</h2>
-          <Card><PostForm key={v.dealer.id} view={v} onDone={live.setData} /></Card>
-        </section>
-      </div>
+        <ServiceBookings v={v} onDone={live.setData} />
 
-      <ServiceBookings v={v} onDone={live.setData} />
-
-      <section className="space-y-3">
-        <h2 className="text-lg font-bold">{t('My listings and leads')}</h2>
+        <Panel title={t('Used EVs')}>
+        <h3 className="text-sm font-bold">{t('Post a used EV')}</h3>
+        <Card><PostForm key={v.dealer.id} view={v} onDone={live.setData} /></Card>
+        <h3 className="pt-1 text-sm font-bold">{t('My listings and leads')}</h3>
         <ErrorNote error={sold.error} />
-        <div className="overflow-x-auto rounded-xl border border-line bg-white">
-          <table className="w-full min-w-[640px] text-sm">
-            <thead className="bg-paper text-left text-mut">
-              <tr><th className="px-4 py-2">{t('Vehicle')}</th><th className="px-4 py-2">{t('Battery')}</th><th className="px-4 py-2">{t('Price')}</th><th className="px-4 py-2">{t('Status')}</th><th className="px-4 py-2">{t('Lead')}</th><th className="px-4 py-2" /></tr>
-            </thead>
-            <tbody>
-              {v.listings.length === 0 && <tr><td colSpan={6} className="px-4 py-6 text-center text-mut">{t('No listings yet.')}</td></tr>}
-              {v.listings.map((l) => (
-                <tr key={l.id} className="border-t border-line">
-                  <td className="px-4 py-2.5"><b>{l.year} {l.model}</b><div className="text-xs text-mut">{l.km.toLocaleString()} km{l.seller ? ` · ${t('sold for {name}', { name: l.seller })}` : ''}</div></td>
-                  <td className="px-4 py-2.5"><Battery pct={l.battery} /></td>
-                  <td className="px-4 py-2.5 font-semibold">{money(l.price)}</td>
-                  <td className="px-4 py-2.5"><Tag tone={STATUS[l.status][1]}>{t(STATUS[l.status][0])}</Tag></td>
-                  <td className="px-4 py-2.5">{l.lead ?? <span className="text-mut">–</span>}</td>
-                  <td className="px-4 py-2.5 text-right">
-                    {l.status === 'reserved' && (
-                      <button disabled={sold.busy} onClick={async () => { const n = await sold.run(() => api.markSold(v.dealer.id, l.id)); if (n) live.setData(n); }} className="rounded-lg bg-grab px-3 py-1.5 font-semibold text-white">{t('Mark sold')}</button>
-                    )}
-                  </td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
+        {v.listings.length === 0 && <Card className="text-center text-mut">{t('No listings yet.')}</Card>}
+        <div className="divide-y divide-line rounded-xl border border-line bg-white">
+          {v.listings.map((l) => (
+            <div key={l.id} className="space-y-1.5 px-3 py-2.5 text-sm">
+              <div className="flex items-start justify-between gap-2">
+                <div className="min-w-0"><b>{l.year} {l.model}</b><div className="text-xs text-mut">{l.km.toLocaleString()} km{l.seller ? ` · ${t('sold for {name}', { name: l.seller })}` : ''}</div></div>
+                <b>{money(l.price)}</b>
+              </div>
+              <div className="flex flex-wrap items-center gap-2">
+                <Battery pct={l.battery} />
+                <Tag tone={STATUS[l.status][1]}>{t(STATUS[l.status][0])}</Tag>
+                {l.lead && <span className="text-xs text-mut">{t('Lead')}: {l.lead}</span>}
+                {l.status === 'reserved' && (
+                  <button disabled={sold.busy} onClick={async () => { const n = await sold.run(() => api.markSold(v.dealer.id, l.id)); if (n) live.setData(n); }} className="ml-auto rounded-lg bg-grab px-3 py-1 font-semibold text-white">{t('Mark sold')}</button>
+                )}
+              </div>
+            </div>
+          ))}
         </div>
-      </section>
+        </Panel>
+      </div>
     </div>
   );
 }

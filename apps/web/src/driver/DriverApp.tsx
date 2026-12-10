@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { api, type Catalog, type DriverView } from '../api';
 import { useAction, useLive } from '../hooks';
 import { useT } from '../i18n';
@@ -23,6 +23,29 @@ const NAV: { id: ScreenId; label: string }[] = [
 ];
 
 type Overlay = 'settings' | 'help' | null;
+
+const PHONE_W = 390;
+const PHONE_H = 800;
+/** Scales the phone down so the whole phone fits the space it is given (never above 100%). */
+function useFitScale() {
+  const ref = useRef<HTMLDivElement>(null);
+  const [scale, setScale] = useState(1);
+  useLayoutEffect(() => {
+    const el = ref.current;
+    if (!el) return;
+    const fit = () => {
+      const wide = window.matchMedia('(min-width: 1024px)').matches;
+      const h = el.clientHeight - 22; // room for the note under the phone
+      const w = el.clientWidth;
+      setScale(wide ? Math.max(0.55, Math.min(1, h / PHONE_H, w / PHONE_W)) : Math.min(1, w / PHONE_W));
+    };
+    fit();
+    const ro = new ResizeObserver(fit);
+    ro.observe(el);
+    return () => ro.disconnect();
+  }, []);
+  return { ref, scale };
+}
 const OVERLAYS: Overlay[] = ['settings', 'help'];
 /** Answered support replies the driver hasn't seen: shown as a dot on the help icon. */
 const v0Open = (v: DriverView | null) => v?.support?.tickets.filter((x) => x.status === 'answered').length ?? 0;
@@ -85,6 +108,7 @@ export default function DriverApp() {
     return () => clearTimeout(t);
   }, [toast]);
 
+  const fitBox = useFitScale();
   const v = live.data;
   const cur = screen ?? 'home';
   const Screen = SCREENS[cur];
@@ -108,17 +132,17 @@ export default function DriverApp() {
     : null;
 
   return (
-    <div className="grid items-start gap-8 lg:grid-cols-[300px_minmax(0,1fr)]">
-      <aside className="space-y-4">
+    <div className="grid items-start gap-6 lg:h-full lg:grid-cols-[minmax(0,1fr)_minmax(0,1fr)] xl:grid-cols-[minmax(0,1.1fr)_minmax(0,1fr)]">
+      <aside className="scroll-thin space-y-3 lg:h-full lg:overflow-y-auto lg:pr-2">
         <div>
-          <h1 className="text-2xl font-bold leading-tight">{t('Sokha’s Grab Driver app')}</h1>
-          <p className="mt-1 text-mut">{t('The EV360 tab, end to end. Every button writes to the live API, so the dealer and Grab views update too.')}</p>
+          <h1 className="text-xl font-bold leading-tight">{t('Sokha’s Grab Driver app')}</h1>
+          <p className="mt-0.5 text-sm text-mut">{t('The EV360 tab, end to end. Every button writes to the live API, so the dealer and Grab views update too.')}</p>
         </div>
-        <nav className="space-y-3" aria-label="Lifecycle steps">
+        <nav className="grid gap-x-3 gap-y-2 xl:grid-cols-2" aria-label="Lifecycle steps">
           {GROUPS.map((g) => (
             <div key={g.title}>
               <div className="mb-1 text-[11px] font-bold uppercase tracking-wide text-mut">{t(g.title)}</div>
-              <ul className="grid gap-1.5">
+              <ul className="grid gap-1">
                 {g.ids.map((id) => {
                   const s = SCREENS[id];
                   const n = Object.keys(SCREENS).indexOf(id) + 1;
@@ -127,21 +151,21 @@ export default function DriverApp() {
                       <button
                         onClick={() => setScreen(id)}
                         className={cx(
-                          'flex min-h-11 w-full items-center gap-2.5 rounded-xl border bg-white px-3 py-2 text-left',
+                          'flex w-full items-center gap-2 rounded-xl border bg-white px-2 py-1.5 text-left text-sm',
                           !settings && cur === id ? 'border-grab ring-1 ring-grab' : 'border-line hover:border-grab/50',
                         )}
                       >
                         {s.sticker ? (
-                          <img src={`/stickers/${s.sticker}.png`} alt="" className="h-10 w-14 shrink-0 rounded-lg object-cover" />
+                          <img src={`/stickers/${s.sticker}.png`} alt="" className="h-9 w-12 shrink-0 rounded-lg object-cover" />
                         ) : (
-                          <span className="grid h-10 w-14 shrink-0 place-items-center">
+                          <span className="grid h-9 w-12 shrink-0 place-items-center">
                             <b className="grid h-7 w-7 place-items-center rounded-full bg-[#00B14F] text-xs text-white">{n}</b>
                           </span>
                         )}
                         <span className="leading-tight">
                           <span className="mr-1 text-xs font-bold text-grab-dark">{n}.</span>
                           {t(s.step)}
-                          <small className="block text-xs text-mut">{t(s.hint)}</small>
+                          <small className="block truncate text-[11px] text-mut">{t(s.hint)}</small>
                         </span>
                       </button>
                     </li>
@@ -157,7 +181,7 @@ export default function DriverApp() {
                 <button
                   key={o}
                   onClick={() => open(o)}
-                  className={cx('min-h-11 rounded-xl border bg-white px-3 py-2 text-left text-sm', overlay === o ? 'border-grab ring-1 ring-grab' : 'border-line hover:border-grab/50')}
+                  className={cx('min-h-10 rounded-xl border bg-white px-3 py-1.5 text-left text-sm', overlay === o ? 'border-grab ring-1 ring-grab' : 'border-line hover:border-grab/50')}
                 >
                   {t(o === 'help' ? 'Help & support' : 'Settings')}
                 </button>
@@ -167,8 +191,9 @@ export default function DriverApp() {
         </nav>
       </aside>
 
-      <section className="grid justify-items-center">
-        <div className="relative flex h-[800px] w-[390px] max-w-full flex-col overflow-hidden rounded-[44px] border-[10px] border-[#111] bg-white shadow-[0_30px_60px_-20px_rgba(0,0,0,.35)]">
+      <section ref={fitBox.ref} className="flex w-full flex-col items-center lg:h-full lg:min-h-0">
+        <div style={{ width: PHONE_W * fitBox.scale, height: PHONE_H * fitBox.scale }} className="shrink-0">
+        <div style={{ transform: `scale(${fitBox.scale})`, transformOrigin: 'top left' }} className="relative flex h-[800px] w-[390px] flex-col overflow-hidden rounded-[44px] border-[10px] border-[#111] bg-white shadow-[0_30px_60px_-20px_rgba(0,0,0,.35)]">
           <div className="flex h-8 shrink-0 items-center justify-between px-6 text-xs font-semibold">
             <span>9:41</span>
             <span className="h-5 w-24 rounded-full bg-[#111]" />
@@ -217,7 +242,8 @@ export default function DriverApp() {
             })}
           </nav>
         </div>
-        <p className="mt-3 text-xs text-mut">{t('Sample data · estimates from Sokha’s trips · prices before interest')}</p>
+        </div>
+        <p className="mt-1.5 text-[11px] text-mut">{t('Sample data · estimates from Sokha’s trips · prices before interest')}</p>
       </section>
     </div>
   );

@@ -1,7 +1,7 @@
 import { api, ago, money, type GrabView } from '../api';
 import { useAction, useLive } from '../hooks';
 import { useT } from '../i18n';
-import { Battery, Button, Card, cx, ErrorNote, Tag, VehiclePhoto } from '../ui';
+import { Battery, Button, Card, cx, ErrorNote, Panel, Tag, VehiclePhoto } from '../ui';
 import SupportInbox from './SupportInbox';
 
 const ACTOR: Record<string, [string, string]> = {
@@ -58,22 +58,21 @@ export default function GrabDashboard() {
   };
 
   return (
-    <div className="space-y-6">
-      <div>
+    <div className="flex flex-col gap-4 lg:h-full">
+      <div className="shrink-0">
         <div className="text-sm text-mut">{t('Grab Cambodia · EV360 operations')}</div>
-        <h1 className="text-2xl font-bold">{t('Every driver, dealer and battery in one place')}</h1>
+        <h1 className="text-xl font-bold">{t('Every driver, dealer and battery in one place')}</h1>
       </div>
 
-      <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
+      <div className="grid shrink-0 grid-cols-2 gap-3 lg:grid-cols-4">
         <Kpi accent label={t('drivers switched (sample data)')} value={v.kpis.switched} note={v.kpis.live_switches ? t('+{n} during this demo', { n: v.kpis.live_switches }) : t('Phnom Penh pilot')} />
         <Kpi label={t('certified used EVs live')} value={v.kpis.certified} note={t('{n} waiting for battery check', { n: v.kpis.pending })} />
         <Kpi label={t('tonnes of CO₂ avoided a year')} value={v.kpis.co2_tonnes} note={t('About 1.9 t per switched vehicle')} />
         <Kpi label={t('service bookings open')} value={v.kpis.services_open} note={t('{n} completed at partner centers', { n: v.kpis.services_done })} />
       </div>
 
-      <div className="grid items-start gap-6 lg:grid-cols-[minmax(0,1.2fr)_minmax(0,1fr)]">
-        <section className="space-y-3">
-          <h2 className="text-lg font-bold">{t('Battery certification queue')}</h2>
+      <div className="grid gap-5 lg:min-h-0 lg:flex-1 lg:grid-cols-3">
+        <Panel title={t('Battery certification queue')}>
           <p className="text-sm text-mut">{t('A dealer’s battery figure is checked against the vehicle’s trip and charging data. Approved listings go live in the driver marketplace immediately.')}</p>
           <ErrorNote error={act.error} />
           {v.queue.length === 0 && <Card className="text-center text-mut">{t('Queue is clear. New dealer listings appear here.')}</Card>}
@@ -104,15 +103,13 @@ export default function GrabDashboard() {
               </Card>
             );
           })}
-
-          <SupportInbox tickets={v.support ?? []} open={v.kpis.support_open ?? 0} busy={act.busy} reply={reply} />
-
-          <h2 className="pt-3 text-lg font-bold">{t('Driver funnel')}</h2>
+          <h3 className="pt-1 text-sm font-bold">{t('Driver funnel')}</h3>
           <Card><Funnel steps={v.funnel} /></Card>
-        </section>
+        </Panel>
 
-        <section className="space-y-3">
-          <h2 className="text-lg font-bold">{t('Grab earns at every step')}</h2>
+        <SupportInbox tickets={v.support ?? []} open={v.kpis.support_open ?? 0} busy={act.busy} reply={reply} />
+
+        <Panel title={t('Grab earns at every step')}>
           <Card className="space-y-2 text-sm">
             <div className="flex justify-between"><span>{t('Dealer referral fees (2.5% per sale)')}</span><b>{money(v.revenue.referral)}</b></div>
             <div className="flex justify-between"><span>{t('EV360 Care daily fees so far')}</span><b>{money(v.revenue.care_daily)}</b></div>
@@ -122,9 +119,9 @@ export default function GrabDashboard() {
             <p className="pt-1 text-xs text-mut">{t('Live figures from this demo’s data. Grab never owns a vehicle or lends money.')}</p>
           </Card>
 
-          <h2 className="pt-3 text-lg font-bold">{t('Live activity')}</h2>
+          <h3 className="pt-1 text-sm font-bold">{t('Live activity')}</h3>
           <Card className="p-0">
-            <ul className="scroll-thin max-h-[520px] divide-y divide-line overflow-y-auto">
+            <ul className="divide-y divide-line">
               {v.events.map((e) => (
                 <li key={e.id} className="pop flex gap-3 px-4 py-3 text-sm">
                   <span className={cx('h-fit shrink-0 rounded-full px-2 py-0.5 text-[11px] font-bold', ACTOR[e.actor][1])}>{t(ACTOR[e.actor][0])}</span>
@@ -133,7 +130,7 @@ export default function GrabDashboard() {
               ))}
             </ul>
           </Card>
-        </section>
+        </Panel>
       </div>
     </div>
   );

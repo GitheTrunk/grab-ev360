@@ -33,6 +33,19 @@ export function Button({ variant = 'primary', className, ...p }: ButtonHTMLAttri
   );
 }
 
+/** A titled column that fills the height it is given on wide screens and scrolls inside itself. */
+export function Panel({ title, aside, children, className }: { title: ReactNode; aside?: ReactNode; children: ReactNode; className?: string }) {
+  return (
+    <section className={cx('flex flex-col gap-2 lg:min-h-0', className)}>
+      <div className="flex shrink-0 items-end justify-between gap-2">
+        <h2 className="text-base font-bold leading-tight">{title}</h2>
+        {aside}
+      </div>
+      <div className="scroll-thin space-y-3 lg:min-h-0 lg:flex-1 lg:overflow-y-auto lg:pr-1">{children}</div>
+    </section>
+  );
+}
+
 export function Tag({ children, tone = 'green' }: { children: ReactNode; tone?: 'green' | 'sun' | 'red' | 'grey' | 'blue' }) {
   const t = {
     green: 'bg-grab-light text-grab-dark',
