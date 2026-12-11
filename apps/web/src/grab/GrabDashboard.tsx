@@ -112,7 +112,6 @@ export default function GrabDashboard() {
         <Panel title={t('Grab earns at every step')}>
           <Card className="space-y-2 text-sm">
             <div className="flex justify-between"><span>{t('Dealer referral fees (2.5% per sale)')}</span><b>{money(v.revenue.referral)}</b></div>
-            <div className="flex justify-between"><span>{t('EV360 Care daily fees so far')}</span><b>{money(v.revenue.care_daily)}</b></div>
             <div className="flex justify-between"><span>{t('Service center commissions (10%)')}</span><b>{money(v.revenue.service, true)}</b></div>
             <div className="flex justify-between"><span>{t('Used EV resale fees ($50 each)')}</span><b>{money(v.revenue.resale)}</b></div>
             <div className="flex justify-between border-t border-line pt-2"><span>{t('Revenue per driver, 2 years')}</span><b>{money(v.revenue.per_driver_2y)}</b></div>

@@ -10,7 +10,6 @@ const WORK_DAYS_PER_MONTH = 26;
 const AFFORDABILITY_CAP = 0.3; // installments stay under 30% of daily earnings
 const REFERRAL_RATE = 0.025; // dealer pays Grab 2.5% of each completed sale
 const RESALE_FEE = 50; // dealer pays Grab per used EV sold
-const CARE_FEE_DAY = 0.25;
 const TYPES: VType[] = ['2W', '3W', '4W'];
 
 const id = (prefix: string) => `${prefix}_${randomUUID().slice(0, 8)}`;
@@ -532,10 +531,9 @@ export class Ev360Service {
         }),
       revenue: {
         referral,
-        care_daily: Math.round(drivers.filter((d) => d.stage === 'paying').reduce((s, d) => s + d.paid_days * CARE_FEE_DAY, 0)),
         resale: sold * RESALE_FEE,
         service: round2(bookings.filter((b) => b.status === 'done').reduce((s, b) => s + b.price * SERVICE_COMMISSION, 0)),
-        per_driver_2y: 125 + 156 + 72 + 50,
+        per_driver_2y: 125 + 72 + 50,
       },
       queue: listings
         .filter((l) => l.status === 'pending')

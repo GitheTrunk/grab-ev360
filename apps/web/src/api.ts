@@ -71,7 +71,7 @@ export interface GrabView {
   funnel: { label: string; value: number }[];
   kpis: { switched: number; live_switches: number; certified: number; pending: number; co2_tonnes: number; services_open: number; services_done: number; support_open?: number };
   support?: (SupportTicket & { driver: string; vehicle: string; stage: Stage | null; plan: string | null })[];
-  revenue: { referral: number; care_daily: number; resale: number; service: number; per_driver_2y: number };
+  revenue: { referral: number; resale: number; service: number; per_driver_2y: number };
   queue: (Listing & { dealer: string })[];
   events: EventRow[];
 }

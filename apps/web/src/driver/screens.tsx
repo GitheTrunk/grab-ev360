@@ -283,7 +283,7 @@ function Pay({ v, busy, go, act }: ScreenProps) {
   }
   const p = v.payment;
   const pct = (p.paid_days / p.total_days) * 100;
-  const share = ((p.daily + 0.25) / v.driver.earn_day) * 100;
+  const share = (p.daily / v.driver.earn_day) * 100;
   return (
     <>
       <Card tone="hero">
@@ -297,7 +297,7 @@ function Pay({ v, busy, go, act }: ScreenProps) {
         <b>{t('Today')}</b>
         <Row label={t('Earnings')} value={money(v.driver.earn_day)} />
         <Row label={t('Installment (auto)')} value={`−${money(p.daily, true)}`} />
-        <Row label={t('EV360 Care fee')} value="−$0.25" />
+        <Row label={t('EV360 Care fee')} value={<Tag tone="green">{t('Free')}</Tag>} />
         <Row label={t('Share of earnings')} value={<Tag tone={share <= 30 ? 'green' : 'red'}>{t('{pct}% · under 30% cap', { pct: share.toFixed(0) })}</Tag>} />
       </Card>
       {v.plan && (
