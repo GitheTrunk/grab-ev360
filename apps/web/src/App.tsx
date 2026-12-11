@@ -39,11 +39,8 @@ export default function App() {
       <header className="sticky top-0 z-30 shrink-0 border-b border-line bg-white/90 backdrop-blur">
         <div className="mx-auto flex max-w-7xl flex-wrap items-center gap-3 px-4 py-2.5">
           <div className="flex items-center gap-2 pr-2">
-
-            <div className="leading-tight">
-              <div className="font-bold"><span className="text-grab">Grab</span> EV360</div>
-              <div className="text-xs text-mut">{t('Showcase · no login')}</div>
-            </div>
+            <img src="/brand/ev360-logo.png" alt="Grab EV360" width={86} height={48} className="h-12 w-auto" />
+            <div className="hidden text-xs leading-tight text-mut xl:block">{t('Showcase · no login')}</div>
           </div>
           <nav className="flex flex-1 gap-1 rounded-xl bg-paper p-1" aria-label={t('View as')}>
             {ROLES.map((r) => (
