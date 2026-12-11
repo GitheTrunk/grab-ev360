@@ -264,7 +264,7 @@ export function seed(): Db {
       { id: 'st_6', name: 'Chbar Ampov Swap Point', kind: 'swap', area: 'Chbar Ampov', x: 82, y: 70, free: 5, total: 10, price: '$1.80/swap' },
     ],
     plans: [
-      { id: 'start', sort: 1, name: 'EV360 Start', steps: 'Steps 1–4 · Pre-journey', audience: 'Drivers thinking about switching', gets: ['Savings check from your own trips', 'Free 2-week EV trial', 'Side-by-side dealer offers', 'Old vehicle as your deposit', 'Help with registration and EV plate'], driver_pays: 'Nothing', grab_earns: 'Dealer referral fee on each completed sale (about 2.5%)', example: 'Sokha switches to an ONiON T1. ONiON pays Grab $125.' },
+      { id: 'start', sort: 1, name: 'EV360 Start', steps: 'Steps 1–4 · Pre-journey', audience: 'Drivers thinking about switching', gets: ['Savings check from your own trips', 'Free 7-day EV trial', 'Side-by-side dealer offers', 'Old vehicle as your deposit', 'Help with registration and EV plate'], driver_pays: 'Nothing', grab_earns: 'Dealer referral fee on each completed sale (about 2.5%)', example: 'Sokha switches to an ONiON T1. ONiON pays Grab $125.' },
       { id: 'care', sort: 2, name: 'EV360 Care', steps: 'Steps 5–7 · Experience', audience: 'Drivers paying off their EV', gets: ['Daily installments from Grab earnings, capped at 30%', 'Charging map with KHQR payment', 'Maintenance booking', 'Insurance and accident help'], driver_pays: '$0.25 a day', grab_earns: 'Daily fee plus partner commissions on charging, insurance and repairs', example: 'Over 24 months Grab earns $156 in fees and $72 from partners.' },
       { id: 'next', sort: 3, name: 'EV360 Next', steps: 'Steps 8–9 · Post-experience', audience: 'Drivers who paid off their EV', gets: ['Battery health certificate from trip data', 'Upgrade offers', 'Listing on the used EV marketplace', '$20 bonus per friend referred'], driver_pays: 'Nothing', grab_earns: 'Dealer fee on each resale or upgrade', example: 'Sokha’s old tuk-tuk resells for $2,800. The dealer pays Grab $50.' },
       { id: 'fleet', sort: 4, name: 'EV360 Fleet', steps: 'All steps · Fleet owners', audience: 'Owners renting vehicles to Grab drivers', gets: ['Dashboard: location, battery and payments per vehicle', 'Bulk charging deals', 'Fleet maintenance'], driver_pays: '$8 per vehicle a month (owner)', grab_earns: 'Monthly fee per vehicle plus partner commissions', example: 'Mr. Dara runs 20 tuk-tuks and pays Grab $1,920 a year.' },
@@ -278,7 +278,7 @@ export function seed(): Db {
       { id: 'sc_city', dealer_id: 'dlr_city', name: 'City EV Auto Care', area: 'Chamkar Mon', types: ['4W'], services: ['battery', 'general', 'brakes'], x: 66, y: 70, rating: 4.4, hours: '8:00–18:00' },
     ],
     service_bookings: [
-      { id: 'sb_seed_1', driver_id: 'drv_vanna', center_id: 'sc_onion', service: 'battery', type: '3W', slot: 'Thu 8:00', note: 'Trial EV, check before day 14', price: 0, status: 'requested', created_at: ago(70) },
+      { id: 'sb_seed_1', driver_id: 'drv_vanna', center_id: 'sc_onion', service: 'battery', type: '3W', slot: 'Thu 8:00', note: 'Trial EV, check before day 7', price: 0, status: 'requested', created_at: ago(70) },
       { id: 'sb_seed_2', driver_id: 'drv_dara', center_id: 'sc_motohub', service: 'general', type: '2W', slot: 'Mon 9:00', note: null, price: 7.2, status: 'done', created_at: ago(60 * 26) },
       { id: 'sb_seed_3', driver_id: 'drv_srey', center_id: 'sc_byd', service: 'brakes', type: '4W', slot: 'Fri 10:00', note: 'Squeak from front brakes', price: 60, status: 'confirmed', created_at: ago(60 * 5) },
     ],
@@ -297,7 +297,7 @@ export function seed(): Db {
     ],
     events: [
       { id: 'ev_1', created_at: ago(40), actor: 'dealer', text: 'Tuk EV Center posted a 2022 ONiON T1 for certification' },
-      { id: 'ev_2', created_at: ago(95), actor: 'driver', text: 'Vanna started a free 2-week trial' },
+      { id: 'ev_2', created_at: ago(95), actor: 'driver', text: 'Vanna started a free 7-day trial' },
       { id: 'ev_3', created_at: ago(180), actor: 'grab', text: 'Grab certified a 2024 Sunra Robo-S from Moto Hub PP' },
     ],
   };

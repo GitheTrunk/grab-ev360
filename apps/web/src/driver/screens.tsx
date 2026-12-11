@@ -18,7 +18,7 @@ export interface ScreenProps {
 
 type Screen = { title: string; step: string; hint: string; sticker?: string; render: (p: ScreenProps) => ReactElement };
 
-const TRIAL_DAY = 9;
+const TRIAL_DAY = 5;
 
 function NeedStep({ text, label, onClick }: { text: string; label: string; onClick: () => void }) {
   const t = useT();
@@ -51,7 +51,7 @@ function Home({ v, go }: ScreenProps) {
       {d.stage === 'interested' ? (
         <Card tone="hero" className="space-y-2">
           <Tag tone="sun">NEW · EV360</Tag>
-          <h3 className="text-[22px] font-bold leading-tight">{t('Switch to EV. Try one free for 14 days.')}</h3>
+          <h3 className="text-[22px] font-bold leading-tight">{t('Switch to EV. Try one free for 7 days.')}</h3>
           <p className="text-white/85">{t('See what an EV would save you, using your own Grab trips.')}</p>
           <Button variant="white" onClick={() => go('savings')}>{t('See my savings')}</Button>
         </Card>
@@ -122,7 +122,7 @@ function Savings({ v, catalog, busy, go, act }: ScreenProps) {
       {[
         { title: 'Lower running costs', text: 'Electricity costs much less than petrol for the same km.', tag: t('Save {amount}/month', { amount: money(s.save_month) }) },
         { title: 'Less maintenance', text: 'No oil changes and fewer parts that wear out.', tag: t('Save {amount}/month', { amount: money(Math.max(0, v.vehicle.maint_fuel - v.vehicle.maint_ev)) }) },
-        { title: 'Free 2-week trial', text: 'Drive the {model} on real trips before you decide.', tag: t('Free'), vars: { model: v.vehicle.ev_model } },
+        { title: 'Free 7-day trial', text: 'Drive the {model} on real trips before you decide.', tag: t('Free'), vars: { model: v.vehicle.ev_model } },
         { title: 'EV Points', text: 'Earn points on EV trips and use them for charging.', tag: t('+50 EV Points') },
       ].map((b) => (
         <Card key={b.title} className="flex items-center gap-3">
@@ -145,7 +145,7 @@ function Savings({ v, catalog, busy, go, act }: ScreenProps) {
         </button>
       )}
       {v.driver.stage === 'interested' ? (
-        <Button disabled={busy} onClick={() => act(() => api.startTrial(), 'trial', t('Trial booked. Dealers will value your vehicle.'))}>{t('Join the free 2-week trial')}</Button>
+        <Button disabled={busy} onClick={() => act(() => api.startTrial(), 'trial', t('Trial booked. Dealers will value your vehicle.'))}>{t('Join the free 7-day trial')}</Button>
       ) : (
         <Button variant="ghost" onClick={() => go('trial')}>{t('Go to my trial')}</Button>
       )}
@@ -157,7 +157,7 @@ function Savings({ v, catalog, busy, go, act }: ScreenProps) {
 function Trial({ v, busy, go, act }: ScreenProps) {
   const t = useT();
   if (v.driver.stage === 'interested') {
-    return <NeedStep text="Try an EV free for 14 days before you decide." label="Join the free 2-week trial" onClick={() => act(() => api.startTrial(), 'trial')} />;
+    return <NeedStep text="Try an EV free for 7 days before you decide." label="Join the free 7-day trial" onClick={() => act(() => api.startTrial(), 'trial')} />;
   }
   const vt = v.vehicle;
   const saved = (v.savings.save_month * TRIAL_DAY) / 30;
@@ -165,8 +165,8 @@ function Trial({ v, busy, go, act }: ScreenProps) {
   return (
     <>
       <Card tone="hero">
-        <div className="flex items-center justify-between"><b>{t('{model} trial', { model: vt.ev_model })}</b><Tag tone="sun">{t('Day {day} of 14', { day: TRIAL_DAY })}</Tag></div>
-        <div className="my-3"><Meter pct={(TRIAL_DAY / 14) * 100} color="bg-white" track="bg-white/30" /></div>
+        <div className="flex items-center justify-between"><b>{t('{model} trial', { model: vt.ev_model })}</b><Tag tone="sun">{t('Day {day} of 7', { day: TRIAL_DAY })}</Tag></div>
+        <div className="my-3"><Meter pct={(TRIAL_DAY / 7) * 100} color="bg-white" track="bg-white/30" /></div>
         <div className="text-white/85">{t('You saved so far')}</div>
         <div className="text-3xl font-bold">{money(saved)}</div>
       </Card>
@@ -187,7 +187,7 @@ function Trial({ v, busy, go, act }: ScreenProps) {
         </p>
       </Card>
       <Button variant="ghost" onClick={() => go('charge')}>{t('Find a charger')}</Button>
-      <Button disabled={busy} onClick={() => go('offers')}>{t('See my day-14 offers')}</Button>
+      <Button disabled={busy} onClick={() => go('offers')}>{t('See my day-7 offers')}</Button>
     </>
   );
 }
@@ -196,7 +196,7 @@ function Trial({ v, busy, go, act }: ScreenProps) {
 function Offers({ v, busy, go, act }: ScreenProps) {
   const t = useT();
   if (v.driver.stage === 'interested') {
-    return <NeedStep text="Offers come after the free trial." label="Join the free 2-week trial" onClick={() => act(() => api.startTrial(), 'trial')} />;
+    return <NeedStep text="Offers come after the free trial." label="Join the free 7-day trial" onClick={() => act(() => api.startTrial(), 'trial')} />;
   }
   const waiting = Math.max(0, v.expected_offers - v.offers.length);
   const decided = !!v.accepted;
@@ -419,8 +419,8 @@ function Market({ v, busy, act }: ScreenProps) {
 export const SCREENS: Record<ScreenId, Screen> = {
   home: { title: 'Today', step: 'Interest & savings check', hint: 'Pop-up in Grab Driver', sticker: '01-savings-check', render: Home },
   savings: { title: 'My EV savings', step: 'Savings from my trips', hint: 'Fuel vs electricity', sticker: '02-savings-trips', render: Savings },
-  trial: { title: 'Free trial', step: 'Free 2-week trial', hint: 'Dealers value the old vehicle', sticker: '02-free-trial', render: Trial },
-  offers: { title: 'Day 14 · Your offers', step: 'Plan & offer, day 14', hint: '30% check, live dealer offers', sticker: '03-plan-offer', render: Offers },
+  trial: { title: 'Free trial', step: 'Free 7-day trial', hint: 'Dealers value the old vehicle', sticker: '02-free-trial', render: Trial },
+  offers: { title: 'Day 7 · Your offers', step: 'Plan & offer, day 7', hint: '30% check, live dealer offers', sticker: '03-plan-offer', render: Offers },
   switch: { title: 'Switch & register', step: 'Switch & register', hint: 'Book the handover', sticker: '04-switch-register', render: Switch },
   pay: { title: 'My EV', step: 'Pay & drive', hint: 'Daily installment from earnings', sticker: '05-pay-drive', render: Pay },
   charge: { title: 'Charge', step: 'Charge', hint: 'Map, KHQR payment', sticker: '06-charge', render: Charge },

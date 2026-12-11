@@ -199,7 +199,7 @@ export class Ev360Service {
     await this.store.insert('tradeins', {
       id: id('tri'), driver_id: d.id, vehicle: d.old_vehicle, year: d.old_year, type: d.type, status: 'requested', created_at: now(),
     });
-    await this.log('driver', `${d.name} started a free 2-week ${vt.ev_model} trial and asked dealers to value a ${d.old_year} ${d.old_vehicle}`);
+    await this.log('driver', `${d.name} started a free 7-day ${vt.ev_model} trial and asked dealers to value a ${d.old_year} ${d.old_vehicle}`);
 
     // Other dealers answer automatically, so the presenter only plays one dealer.
     const dealers = (await this.store.all('dealers')).filter((x) => x.types.includes(d.type) && x.id !== DEMO_DEALER_ID);

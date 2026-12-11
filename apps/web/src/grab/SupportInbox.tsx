@@ -8,7 +8,7 @@ const CANNED = [
   'Thanks for telling us. We’re checking now and will update you in a few minutes.',
   'We’ve refunded the amount to your Grab wallet.',
   'A roadside team is on the way, about 20 minutes. Please stay somewhere safe.',
-  'You can return the trial EV to the dealer any time in the 2 weeks, free of charge.',
+  'You can return the trial EV to the dealer any time in the 7 days, free of charge.',
 ];
 
 type Ticket = NonNullable<GrabView['support']>[number];

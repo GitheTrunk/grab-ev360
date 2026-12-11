@@ -24,8 +24,8 @@ const CLIPS = {
       await cap('Tap “See my savings” on Home.'); await sleep(1600);
       await tap(L('See my savings'));
       await cap('Grab compares your fuel and electricity costs using your own trips.'); await sleep(1800); await scroll(260); await sleep(2200);
-      await cap('Like what you see? Join the free 2-week trial. No deposit.'); await scroll(600); await sleep(1500);
-      await tap(L('Join the free 2-week trial'));
+      await cap('Like what you see? Join the free 7-day trial. No deposit.'); await scroll(600); await sleep(1500);
+      await tap(L('Join the free 7-day trial'));
       await cap('Dealers now value your old vehicle and send you offers.'); await sleep(4200);
     },
   },

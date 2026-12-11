@@ -12,7 +12,7 @@ There is no login: a role switcher shows the same live data as the **Driver**, a
 
 ## The 2-minute demo story
 
-1. **Driver**: Sokha checks savings ($91/month) and joins the free 2-week trial. Dealers are asked to value the old TVS King.
+1. **Driver**: Sokha checks savings ($91/month) and joins the free 7-day trial. Dealers are asked to value the old TVS King.
 2. **Dealer**: ONiON Cambodia values the trade-in at $1,600 and sends an offer ($5.45/day, under Sokha’s 30% limit).
 3. **Dealer**: ONiON posts a used ONiON T1 with its battery health.
 4. **Grab**: Grab checks the battery against trip data and certifies the listing. It goes live in the driver marketplace.

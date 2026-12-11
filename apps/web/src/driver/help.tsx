@@ -24,7 +24,7 @@ const FAQ: [string, string][] = [
   ],
   [
     'Can I give back the trial EV?',
-    'Yes. Return it to the dealer any time during the 2 weeks. There is nothing to pay and no need to buy.',
+    'Yes. Return it to the dealer any time during the 7 days. There is nothing to pay and no need to buy.',
   ],
 ];
 
