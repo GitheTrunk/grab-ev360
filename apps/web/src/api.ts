@@ -49,6 +49,8 @@ export interface Catalog {
   charge_kwh?: Record<VType, number>;
   support_topics?: { id: string; name: string }[];
 }
+export type MissionKind = 'charge' | 'checkup' | 'rating';
+export interface Mission { id: string; title: string; kind: MissionKind; target: number; coins: number; at: string; progress?: number; done?: boolean; completed?: number }
 export interface DriverView {
   driver: Driver; vehicle: VehicleType; savings: { fuel_month: number; ev_month: number; save_month: number }; cap: number;
   tradein: TradeIn | null; offers: (Offer & { dealer: string; affordable: boolean })[]; expected_offers: number;
@@ -56,6 +58,7 @@ export interface DriverView {
   payment: { daily: number; total_days: number; paid_days: number } | null;
   market: (Listing & { dealer: string; daily: number; months: number })[]; my_listing: Listing | null;
   coins: { balance: number; history: { amount: number; reason: string; at: string }[]; rules: { charge: number; checkup: number; rating: number } };
+  missions: Mission[];
   can_book_service: boolean; bookings: (ServiceBooking & { center: string })[];
   support?: { hotline: string; roadside: boolean; tickets: SupportTicket[] };
 }
@@ -74,6 +77,7 @@ export interface GrabView {
   support?: (SupportTicket & { driver: string; vehicle: string; stage: Stage | null; plan: string | null })[];
   revenue: { referral: number; resale: number; service: number; per_driver_2y: number };
   queue: (Listing & { dealer: string })[];
+  missions?: Mission[];
   events: EventRow[];
 }
 
@@ -121,6 +125,7 @@ export const api = {
 
   grab: () => call<GrabView>('/grab'),
   replyTicket: (ticketId: string, data: { message?: string; resolve?: boolean }) => post<GrabView>(`/grab/support/${ticketId}/reply`, data),
+  createMission: (m: { kind: MissionKind; target: number; coins: number; title?: string }) => post<GrabView>('/grab/missions', m),
   certify: (listingId: string, approve: boolean) => post<GrabView>(`/grab/listings/${listingId}/certify`, { approve }),
 };
 

@@ -173,6 +173,12 @@ export class GrabController {
     return this.svc.replyTicket(ticketId, body ?? {});
   }
 
+  @Post('missions')
+  @HttpCode(200)
+  mission(@Body() body: Record<string, unknown>) {
+    return this.svc.createMission(body ?? {});
+  }
+
   @Post('listings/:listingId/certify')
   @HttpCode(200)
   certify(@Param('listingId') listingId: string, @Body() body: { approve?: unknown }) {

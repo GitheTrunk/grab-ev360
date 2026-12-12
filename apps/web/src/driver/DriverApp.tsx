@@ -123,8 +123,10 @@ export default function DriverApp() {
         act: async (fn, then, msg) => {
           const next = await act.run(fn);
           if (next) {
+            const finished = next.missions?.find((m) => m.done && !v.missions?.some((o) => o.id === m.id && o.done));
             live.setData(next);
-            if (msg) setToast(msg);
+            if (finished) setToast(t('Mission complete: {title} · +{n} GrabCoins', { title: finished.title, n: finished.coins }));
+            else if (msg) setToast(msg);
             if (then) setScreen(then);
           }
         },

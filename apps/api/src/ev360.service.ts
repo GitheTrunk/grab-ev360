@@ -43,6 +43,26 @@ export const coinEvents = (events: EventRow[], name?: string) =>
     .map(({ e, m }) => ({ amount: Number(m[2]), reason: m[3], at: e.created_at }))
     .sort((a, b) => b.at.localeCompare(a.at));
 
+/** Coin missions Grab publishes from the dashboard, stored as events so no new table is needed. */
+export type MissionKind = 'charge' | 'checkup' | 'rating';
+const MISSION_RE = /^Grab published a mission: (.+) \[(charge|checkup|rating) x(\d+), \+(\d+)\]$/;
+export const missionsFrom = (events: EventRow[]) =>
+  events
+    .map((e) => ({ e, m: MISSION_RE.exec(e.text) }))
+    .filter((x): x is { e: EventRow; m: RegExpExecArray } => !!x.m)
+    .map(({ e, m }) => ({ id: e.id, title: m[1], kind: m[2] as MissionKind, target: Number(m[3]), coins: Number(m[4]), at: e.created_at }))
+    .sort((a, b) => b.at.localeCompare(a.at));
+const coinKind = (reason: string): MissionKind | null =>
+  reason.startsWith('charging at') ? 'charge' : reason.startsWith('a check-up') ? 'checkup' : reason.includes('5-star') ? 'rating' : null;
+export const missionProgress = (events: EventRow[], name: string) => {
+  const mine = coinEvents(events, name);
+  return missionsFrom(events).map((ms) => {
+    const progress = mine.filter((c) => c.at >= ms.at && coinKind(c.reason) === ms.kind).length;
+    const done = mine.some((c) => c.reason === `mission: ${ms.title}`);
+    return { ...ms, progress: Math.min(progress, ms.target), done };
+  });
+};
+
 export const dailyPayment = (o: Pick<Offer, 'price' | 'tradein_value' | 'months'>) =>
   round2((o.price - o.tradein_value) / (o.months * WORK_DAYS_PER_MONTH));
 
@@ -74,6 +94,30 @@ export class Ev360Service {
 
   private async log(actor: EventRow['actor'], textValue: string) {
     await this.store.insert('events', { id: id('ev'), created_at: now(), actor, text: textValue });
+  }
+
+  /** Pay the bonus for any mission the driver has just completed. */
+  private async settleMissions(name: string) {
+    const events = await this.store.all('events');
+    for (const ms of missionProgress(events, name)) {
+      if (!ms.done && ms.progress >= ms.target) {
+        await this.log('grab', `Grab gave ${name} ${ms.coins} GrabCoins for mission: ${ms.title}`);
+      }
+    }
+  }
+
+  /** Grab publishes a new coin mission for all EV drivers. */
+  async createMission(body: Record<string, unknown>) {
+    const kind = body.kind as MissionKind;
+    if (!['charge', 'checkup', 'rating'].includes(kind)) throw new BadRequestException('Pick charging, check-up or rating');
+    const target = Math.round(Number(body.target));
+    const coins = Math.round(Number(body.coins));
+    if (!(target >= 1 && target <= 20)) throw new BadRequestException('Target must be between 1 and 20');
+    if (!(coins >= 10 && coins <= 1000)) throw new BadRequestException('Reward must be between 10 and 1,000 GrabCoins');
+    const fallback = { charge: `Charge ${target} times at a Grab partner`, checkup: `Finish ${target} dealer check-up${target > 1 ? 's' : ''}`, rating: `Get ${target} five-star ratings` }[kind];
+    const title = String(body.title ?? '').replace(/[\[\]\n]/g, ' ').trim().slice(0, 80) || fallback;
+    await this.log('grab', `Grab published a mission: ${title} [${kind} x${target}, +${coins}]`);
+    return this.grabView();
   }
 
   private async driver(driverId: string): Promise<Driver> {
@@ -147,6 +191,7 @@ export class Ev360Service {
         .sort((a, b) => a.price - b.price),
       my_listing: listings.find((l) => l.seller_id === d.id) ?? null,
       coins: { balance: coinLog.reduce((n, c) => n + c.amount, 0), history: coinLog.slice(0, 5), rules: COINS },
+      missions: missionProgress(events, d.name).slice(0, 3),
       can_book_service: d.stage !== 'interested',
       bookings: bookings
         .filter((b) => b.driver_id === d.id)
@@ -333,7 +378,10 @@ export class Ev360Service {
     await this.log('driver', saved
       ? `${d.name} paid $${paid.toFixed(2)} by KHQR at ${st.name}: Grab partner, saved $${saved.toFixed(2)} (${Math.round(st.grab_discount * 100)}%)`
       : `${d.name} paid $${paid.toFixed(2)} by KHQR at ${st.name}: not a Grab partner, full price`);
-    if (saved) await this.log('grab', `Grab gave ${d.name} ${COINS.charge} GrabCoins for charging at ${st.name}`);
+    if (saved) {
+      await this.log('grab', `Grab gave ${d.name} ${COINS.charge} GrabCoins for charging at ${st.name}`);
+      await this.settleMissions(d.name);
+    }
     return this.driverView(driverId);
   }
 
@@ -341,6 +389,7 @@ export class Ev360Service {
   async rateTrip(driverId: string) {
     const d = await this.driver(driverId);
     await this.log('grab', `Grab gave ${d.name} ${COINS.rating} GrabCoins for a 5-star rating from a passenger`);
+    await this.settleMissions(d.name);
     return this.driverView(driverId);
   }
 
@@ -475,6 +524,7 @@ export class Ev360Service {
     await this.log('dealer', `${center.name} ${label} ${drv?.name ?? 'a driver'}'s ${serviceName(b.service)}`);
     if (next === 'done' && drv) {
       await this.log('grab', `Grab gave ${drv.name} ${COINS.checkup} GrabCoins for a check-up at ${center.name}`);
+      await this.settleMissions(drv.name);
     }
     if (next === 'done' && b.price > 0) {
       await this.log('grab', `Service commission: Grab earns $${(b.price * SERVICE_COMMISSION).toFixed(2)} from ${center.name}`);
@@ -539,6 +589,7 @@ export class Ev360Service {
         support_open: tickets.filter((x) => x.status === 'open').length,
         coins_given: coinEvents(events).reduce((n, c) => n + c.amount, 0),
       },
+      missions: missionsFrom(events).slice(0, 5).map((ms) => ({ ...ms, completed: coinEvents(events).filter((c) => c.reason === `mission: ${ms.title}`).length })),
       support: tickets
         .sort((a, b) => (a.status === 'resolved' ? 1 : 0) - (b.status === 'resolved' ? 1 : 0) || byNewest(a, b))
         .slice(0, 12)

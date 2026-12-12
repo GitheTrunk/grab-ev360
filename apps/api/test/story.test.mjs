@@ -156,3 +156,23 @@ test('GrabCoins: partner charging, dealer check-up and 5-star ratings', async ()
   const g = await svc.grabView();
   assert.equal(g.kpis.coins_given, 110);
 });
+
+test('Coin missions: Grab publishes, driver completes, bonus paid once', async () => {
+  const svc = new Ev360Service(new MemoryStore());
+  let d = await svc.driverView('drv_sokha');
+  assert.equal(d.missions[0].title, 'Charge 2 times at a Grab partner this week');
+  await assert.rejects(() => svc.createMission({ kind: 'fly', target: 1, coins: 10 }), /Pick/);
+  const g = await svc.createMission({ kind: 'rating', target: 2, coins: 40 });
+  assert.equal(g.missions[0].title, 'Get 2 five-star ratings');
+  d = await svc.rateTrip('drv_sokha');
+  assert.equal(d.missions[0].progress, 1);
+  d = await svc.rateTrip('drv_sokha');
+  assert.ok(d.missions[0].done);
+  assert.equal(d.coins.balance, 30 + 10 + 10 + 40);
+  d = await svc.rateTrip('drv_sokha');
+  assert.equal(d.coins.balance, 30 + 30 + 40, 'bonus is paid only once');
+  await svc.payCharge('drv_sokha', { stationId: 'st_1' });
+  d = await svc.payCharge('drv_sokha', { stationId: 'st_2' });
+  assert.ok(d.missions.find((m) => m.kind === 'charge').done);
+  assert.equal(d.coins.balance, 100 + 40 + 60);
+});

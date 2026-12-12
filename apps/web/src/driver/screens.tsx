@@ -79,6 +79,23 @@ function Home({ v, go, act, busy }: ScreenProps) {
         {v.coins.history[0] && <div className="text-xs text-mut">{t('Latest')}: +{v.coins.history[0].amount} · {t(coinReason(v.coins.history[0].reason))}</div>}
         <Button variant="ghost" disabled={busy} onClick={() => act(() => api.rateTrip(), undefined, t('Passenger rated your trip 5 stars · +{n} GrabCoins', { n: v.coins.rules.rating }))}>{t('Finish a trip (demo)')}</Button>
       </Card>
+      {v.missions.length > 0 && (
+        <Card className="space-y-2.5">
+          <div className="flex items-center justify-between"><b>{t('Missions from Grab')}</b><Tag tone="sun">{t('New')}</Tag></div>
+          {v.missions.map((m) => (
+            <div key={m.id} className="space-y-1">
+              <div className="flex items-start justify-between gap-2 text-sm">
+                <span className={cx('font-semibold', m.done && 'text-mut line-through')}>{m.title}</span>
+                <span className="flex shrink-0 items-center gap-1 font-bold text-sun-dark"><Coin size={16} />+{m.coins}</span>
+              </div>
+              <div className="flex items-center gap-2">
+                <div className="h-2 flex-1 overflow-hidden rounded-full bg-paper"><div className={cx('h-full rounded-full', m.done ? 'bg-grab' : 'bg-sun')} style={{ width: `${((m.progress ?? 0) / m.target) * 100}%` }} /></div>
+                <span className="text-xs font-semibold text-mut">{m.done ? t('Done') : `${m.progress ?? 0}/${m.target}`}</span>
+              </div>
+            </div>
+          ))}
+        </Card>
+      )}
       {nextBooking && (
         <Card className="flex items-center gap-3">
           <div className="flex-1"><div className="text-xs font-semibold uppercase tracking-wide text-mut">{t('Upcoming service')}</div><b>{t(nextBooking.service_name)}</b><div className="text-sm text-mut">{nextBooking.center} · {t(nextBooking.slot)}</div></div>

@@ -70,7 +70,7 @@ Row Level Security is on with no policies, so the public anon key can’t read o
 | GET | `/health`, `/catalog` | Store type; vehicle types, dealers, plans, stations |
 | POST | `/demo/reset` | Restore the starting data |
 | GET | `/drivers/:id` | Driver screen data (savings, offers, plan, marketplace) |
-| POST | `/drivers/:id/type` · `/trial` · `/offers/:offerId/accept` · `/handover` · `/plan` · `/payoff` · `/resell` · `/listings/:listingId/reserve` · `/service` · `/service/:bookingId/cancel` · `/support` · `/support/:ticketId/message` · `/charge` · `/rating` | Driver actions (incl. service bookings, support questions, KHQR charging payments with the Grab partner discount, and a demo 5-star trip rating). GrabCoins: +20 per partner charge, +50 per finished dealer check-up, +10 per 5-star rating |
+| POST | `/drivers/:id/type` · `/trial` · `/offers/:offerId/accept` · `/handover` · `/plan` · `/payoff` · `/resell` · `/listings/:listingId/reserve` · `/service` · `/service/:bookingId/cancel` · `/support` · `/support/:ticketId/message` · `/charge` · `/rating` | Driver actions (incl. service bookings, support questions, KHQR charging payments with the Grab partner discount, and a demo 5-star trip rating). Coin missions: `POST /grab/missions` (Grab publishes, drivers get a bonus when done). GrabCoins: +20 per partner charge, +50 per finished dealer check-up, +10 per 5-star rating |
 | GET | `/dealers/:id` | Dealer portal data |
 | POST | `/dealers/:id/offers` · `/listings` · `/listings/:listingId/sold` · `/service/:bookingId/status` | Dealer actions (incl. service bookings) |
 | GET | `/grab` | Funnel, KPIs, revenue, certification queue, driver support inbox, activity |

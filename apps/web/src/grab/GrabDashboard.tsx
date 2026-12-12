@@ -1,7 +1,8 @@
-import { api, ago, money, type GrabView } from '../api';
+import { useState } from 'react';
+import { api, ago, money, type GrabView, type Mission, type MissionKind } from '../api';
 import { useAction, useLive } from '../hooks';
 import { useT } from '../i18n';
-import { Battery, Button, Card, cx, ErrorNote, Panel, Tag, VehiclePhoto } from '../ui';
+import { Battery, Button, Card, Coin, cx, ErrorNote, Panel, Tag, VehiclePhoto } from '../ui';
 import SupportInbox from './SupportInbox';
 
 const ACTOR: Record<string, [string, string]> = {
@@ -38,6 +39,41 @@ function Funnel({ steps }: { steps: GrabView['funnel'] }) {
         </li>
       ))}
     </ol>
+  );
+}
+
+const KINDS: [MissionKind, string][] = [['charge', 'Partner charges'], ['checkup', 'Dealer check-ups'], ['rating', '5-star ratings']];
+
+function MissionPanel({ missions, busy, publish }: { missions: Mission[]; busy: boolean; publish: (m: { kind: MissionKind; target: number; coins: number; title?: string }) => Promise<boolean> }) {
+  const t = useT();
+  const [kind, setKind] = useState<MissionKind>('charge');
+  const [target, setTarget] = useState(3);
+  const [coins, setCoins] = useState(100);
+  const [title, setTitle] = useState('');
+  const field = 'min-h-10 w-full rounded-lg border border-line bg-white px-2.5 text-sm';
+  return (
+    <>
+      <h3 className="pt-1 text-sm font-bold">{t('Coin missions')}</h3>
+      <Card className="space-y-2 text-sm">
+        <div className="grid grid-cols-3 gap-2">
+          <label className="col-span-3 text-xs text-mut">{t('Drivers must complete')}
+            <select value={kind} onChange={(e) => setKind(e.target.value as MissionKind)} className={field}>
+              {KINDS.map(([k, l]) => <option key={k} value={k}>{t(l)}</option>)}
+            </select>
+          </label>
+          <label className="text-xs text-mut">{t('How many')}<input type="number" min={1} max={20} value={target} onChange={(e) => setTarget(Number(e.target.value))} className={field} /></label>
+          <label className="col-span-2 text-xs text-mut">{t('Reward (GrabCoins)')}<input type="number" min={10} max={1000} step={10} value={coins} onChange={(e) => setCoins(Number(e.target.value))} className={field} /></label>
+          <label className="col-span-3 text-xs text-mut">{t('Title (optional)')}<input value={title} maxLength={80} onChange={(e) => setTitle(e.target.value)} placeholder={t('e.g. Rainy week charging bonus')} className={field} /></label>
+        </div>
+        <Button disabled={busy} onClick={async () => { if (await publish({ kind, target, coins, title })) setTitle(''); }}>{t('Publish to EV drivers')}</Button>
+        {missions.map((m) => (
+          <div key={m.id} className="flex items-center justify-between gap-2 border-t border-line pt-2">
+            <span className="min-w-0"><b className="block truncate">{m.title}</b><span className="text-xs text-mut">{t('{n} drivers finished', { n: m.completed ?? 0 })} · {ago(m.at)}</span></span>
+            <span className="flex shrink-0 items-center gap-1 font-bold text-sun-dark"><Coin size={16} />+{m.coins}</span>
+          </div>
+        ))}
+      </Card>
+    </>
   );
 }
 
@@ -118,6 +154,8 @@ export default function GrabDashboard() {
             <div className="flex justify-between"><span>{t('GrabCoins given to EV drivers')}</span><b className="text-sun-dark">{(v.kpis.coins_given ?? 0).toLocaleString()}</b></div>
             <p className="pt-1 text-xs text-mut">{t('Live figures from this demo’s data. Grab never owns a vehicle or lends money.')}</p>
           </Card>
+
+          <MissionPanel missions={v.missions ?? []} busy={act.busy} publish={async (m) => { const next = await act.run(() => api.createMission(m)); if (next) live.setData(next); return !!next; }} />
 
           <h3 className="pt-1 text-sm font-bold">{t('Live activity')}</h3>
           <Card className="p-0">
