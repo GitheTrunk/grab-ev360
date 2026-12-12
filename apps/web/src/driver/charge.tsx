@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import { api, type Station } from '../api';
 import { useT } from '../i18n';
 import { Button, Card, Coin, cx, Row, Tag } from '../ui';
+import { CityMap } from './map';
 import type { ScreenProps } from './screens';
 
 const usd = (n: number) => `$${n.toFixed(2)}`;
@@ -78,22 +79,11 @@ export default function Charge({ v, catalog, busy, act }: ScreenProps) {
 
   return (
     <>
-      <div className="relative h-52 overflow-hidden rounded-xl border border-line bg-[#eef3ef]" role="img" aria-label={t('Map of charging and swap stations in Phnom Penh')}>
-        <svg className="absolute inset-0 h-full w-full" viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true">
-          <path d="M0 48 Q30 40 50 52 T100 46" stroke="#cfe0f5" strokeWidth="7" fill="none" />
-          <path d="M20 0 L35 100 M0 20 L100 30 M60 0 L70 100 M0 78 L100 70" stroke="#fff" strokeWidth="2.2" fill="none" />
-        </svg>
-        <span className="absolute left-1/2 top-1/2 h-4 w-4 -translate-x-1/2 -translate-y-1/2 rounded-full border-[3px] border-white bg-[#2a6fdb] shadow" title={t('You')} />
-        {catalog.stations.map((s) => (
-          <button
-            key={s.id}
-            onClick={() => pick(s.id)}
-            style={{ left: `${s.x}%`, top: `${s.y}%` }}
-            aria-label={s.name}
-            className={cx('absolute grid h-7 w-7 -translate-x-1/2 -translate-y-1/2 place-items-center rounded-full border-2 border-white text-xs font-bold text-white shadow', s.kind === 'swap' ? 'bg-[#2a6fdb]' : 'bg-grab', sel === s.id && 'scale-125 ring-2 ring-ink', s.free === 0 && 'bg-mut')}
-          >{catalog.stations.indexOf(s) + 1}</button>
-        ))}
-      </div>
+      <CityMap
+        label={t('Map of charging and swap stations in Phnom Penh')}
+        onPick={pick}
+        pins={catalog.stations.map((s, i) => ({ id: s.id, x: s.x, y: s.y, kind: s.kind === 'swap' ? 'swap' : 'charge', n: i + 1, label: s.name, selected: sel === s.id, dim: s.free === 0 }))}
+      />
       <div className="flex gap-3 text-xs text-mut"><span><b className="text-grab">{t('Green')}</b> {t('charger')}</span><span><b className="text-[#2a6fdb]">{t('Blue')}</b> {t('battery swap')}</span><span><b>{t('Grey')}</b> {t('full')}</span></div>
 
       {st && q && (

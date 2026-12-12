@@ -3,6 +3,7 @@ import { api, money, type BookingStatus } from '../api';
 import { useT } from '../i18n';
 import { Button, Card, cx, Row, Tag } from '../ui';
 import type { ScreenProps } from './screens';
+import { CityMap } from './map';
 
 export const STATUS_TONE: Record<BookingStatus, 'sun' | 'blue' | 'green' | 'grey' | 'red'> = {
   requested: 'sun',
@@ -59,16 +60,11 @@ export default function Service({ v, catalog, busy, go, act }: ScreenProps) {
         </Card>
       )}
 
-      <div className="relative h-40 overflow-hidden rounded-xl border border-line bg-[#eef3ef]" role="img" aria-label={t('Map of service centers')}>
-        <svg className="absolute inset-0 h-full w-full" viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true">
-          <path d="M0 48 Q30 40 50 52 T100 46" stroke="#cfe0f5" strokeWidth="7" fill="none" />
-          <path d="M20 0 L35 100 M0 20 L100 30 M60 0 L70 100 M0 78 L100 70" stroke="#fff" strokeWidth="2.2" fill="none" />
-        </svg>
-        {centers.map((c, i) => (
-          <button key={c.id} onClick={() => setSel(c.id)} style={{ left: `${c.x}%`, top: `${c.y}%` }} aria-label={c.name}
-            className={cx('absolute grid h-7 w-7 -translate-x-1/2 -translate-y-1/2 place-items-center rounded-full border-2 border-white bg-ink text-xs font-bold text-white shadow', sel === c.id && 'scale-125 bg-grab ring-2 ring-ink')}>{i + 1}</button>
-        ))}
-      </div>
+      <CityMap
+        label={t('Map of service centers')}
+        onPick={setSel}
+        pins={centers.map((c, i) => ({ id: c.id, x: c.x, y: c.y, kind: 'service', n: i + 1, label: c.name, selected: sel === c.id }))}
+      />
 
       <div className="space-y-1.5">
         {centers.map((c, i) => (
