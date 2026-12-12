@@ -1,7 +1,7 @@
 import { useState, type ReactElement } from 'react';
 import { api, money, type Catalog, type DriverView, type VType } from '../api';
 import { useT } from '../i18n';
-import { Battery, Button, Card, cx, Meter, Row, Tag, VehiclePhoto } from '../ui';
+import { Battery, Button, Card, Coin, cx, Meter, Row, Tag, VehiclePhoto } from '../ui';
 import Service from './service';
 import Charge from './charge';
 
@@ -31,7 +31,11 @@ function NeedStep({ text, label, onClick }: { text: string; label: string; onCli
 }
 
 // ---------- 1. Home ----------
-function Home({ v, go }: ScreenProps) {
+/** Turn a coin log reason into a short, translatable label. */
+export const coinReason = (r: string) =>
+  r.startsWith('charging at') ? 'Charging at a Grab partner' : r.startsWith('a check-up') ? 'Check-up at a dealer' : r.includes('5-star') ? '5-star rating from a passenger' : r;
+
+function Home({ v, go, act, busy }: ScreenProps) {
   const t = useT();
   const d = v.driver;
   const status: Record<string, [string, ScreenId]> = {
@@ -62,6 +66,19 @@ function Home({ v, go }: ScreenProps) {
           <Button variant="white" onClick={() => go(status[d.stage][1])}>{t('Continue')}</Button>
         </Card>
       )}
+      <Card className="space-y-2.5">
+        <div className="flex items-center justify-between">
+          <div className="flex items-center gap-2"><Coin /><b>GrabCoins</b></div>
+          <span className="text-2xl font-bold text-sun-dark">{v.coins.balance.toLocaleString()}</span>
+        </div>
+        <div className="grid grid-cols-3 gap-1.5 text-center text-[11px] leading-tight">
+          {([['Charge at a Grab partner', v.coins.rules.charge], ['Check-up at a dealer', v.coins.rules.checkup], ['5-star rating from a passenger', v.coins.rules.rating]] as const).map(([label, n]) => (
+            <div key={label} className="rounded-lg bg-sun-light px-1.5 py-2 text-sun-dark"><b className="block text-sm">+{n}</b>{t(label)}</div>
+          ))}
+        </div>
+        {v.coins.history[0] && <div className="text-xs text-mut">{t('Latest')}: +{v.coins.history[0].amount} · {t(coinReason(v.coins.history[0].reason))}</div>}
+        <Button variant="ghost" disabled={busy} onClick={() => act(() => api.rateTrip(), undefined, t('Passenger rated your trip 5 stars · +{n} GrabCoins', { n: v.coins.rules.rating }))}>{t('Finish a trip (demo)')}</Button>
+      </Card>
       {nextBooking && (
         <Card className="flex items-center gap-3">
           <div className="flex-1"><div className="text-xs font-semibold uppercase tracking-wide text-mut">{t('Upcoming service')}</div><b>{t(nextBooking.service_name)}</b><div className="text-sm text-mut">{nextBooking.center} · {t(nextBooking.slot)}</div></div>
@@ -123,7 +140,7 @@ function Savings({ v, catalog, busy, go, act }: ScreenProps) {
         { title: 'Lower running costs', text: 'Electricity costs much less than petrol for the same km.', tag: t('Save {amount}/month', { amount: money(s.save_month) }) },
         { title: 'Less maintenance', text: 'No oil changes and fewer parts that wear out.', tag: t('Save {amount}/month', { amount: money(Math.max(0, v.vehicle.maint_fuel - v.vehicle.maint_ev)) }) },
         { title: 'Free 7-day trial', text: 'Drive the {model} on real trips before you decide.', tag: t('Free'), vars: { model: v.vehicle.ev_model } },
-        { title: 'EV Points', text: 'Earn points on EV trips and use them for charging.', tag: t('+50 EV Points') },
+        { title: 'GrabCoins', text: 'Earn coins for partner charging, dealer check-ups and 5-star ratings.', tag: t('+{n} per charge', { n: v.coins.rules.charge }) },
       ].map((b) => (
         <Card key={b.title} className="flex items-center gap-3">
           <div className="min-w-0 flex-1">

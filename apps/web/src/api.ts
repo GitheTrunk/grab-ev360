@@ -55,6 +55,7 @@ export interface DriverView {
   accepted: (Offer & { dealer: string }) | null; plan: Plan | null;
   payment: { daily: number; total_days: number; paid_days: number } | null;
   market: (Listing & { dealer: string; daily: number; months: number })[]; my_listing: Listing | null;
+  coins: { balance: number; history: { amount: number; reason: string; at: string }[]; rules: { charge: number; checkup: number; rating: number } };
   can_book_service: boolean; bookings: (ServiceBooking & { center: string })[];
   support?: { hotline: string; roadside: boolean; tickets: SupportTicket[] };
 }
@@ -69,7 +70,7 @@ export interface DealerView {
 }
 export interface GrabView {
   funnel: { label: string; value: number }[];
-  kpis: { switched: number; live_switches: number; certified: number; pending: number; co2_tonnes: number; services_open: number; services_done: number; support_open?: number };
+  kpis: { switched: number; live_switches: number; certified: number; pending: number; co2_tonnes: number; services_open: number; services_done: number; support_open?: number; coins_given?: number };
   support?: (SupportTicket & { driver: string; vehicle: string; stage: Stage | null; plan: string | null })[];
   revenue: { referral: number; resale: number; service: number; per_driver_2y: number };
   queue: (Listing & { dealer: string })[];
@@ -106,6 +107,7 @@ export const api = {
   resell: () => post<DriverView>(`/drivers/${DRIVER_ID}/resell`),
   reserve: (listingId: string) => post<DriverView>(`/drivers/${DRIVER_ID}/listings/${listingId}/reserve`),
   bookService: (data: { centerId: string; service: string; slot: string; note?: string }) => post<DriverView>(`/drivers/${DRIVER_ID}/service`, data),
+  rateTrip: () => post<DriverView>(`/drivers/${DRIVER_ID}/rating`),
   payCharge: (stationId: string) => post<DriverView>(`/drivers/${DRIVER_ID}/charge`, { stationId }),
   cancelService: (bookingId: string) => post<DriverView>(`/drivers/${DRIVER_ID}/service/${bookingId}/cancel`),
   openTicket: (data: { topic: string; channel: TicketChannel; message: string }) => post<DriverView>(`/drivers/${DRIVER_ID}/support`, data),

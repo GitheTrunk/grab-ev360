@@ -115,6 +115,7 @@ export default function GrabDashboard() {
             <div className="flex justify-between"><span>{t('Service center commissions (10%)')}</span><b>{money(v.revenue.service, true)}</b></div>
             <div className="flex justify-between"><span>{t('Used EV resale fees ($50 each)')}</span><b>{money(v.revenue.resale)}</b></div>
             <div className="flex justify-between border-t border-line pt-2"><span>{t('Revenue per driver, 2 years')}</span><b>{money(v.revenue.per_driver_2y)}</b></div>
+            <div className="flex justify-between"><span>{t('GrabCoins given to EV drivers')}</span><b className="text-sun-dark">{(v.kpis.coins_given ?? 0).toLocaleString()}</b></div>
             <p className="pt-1 text-xs text-mut">{t('Live figures from this demo’s data. Grab never owns a vehicle or lends money.')}</p>
           </Card>
 

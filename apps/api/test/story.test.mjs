@@ -137,3 +137,22 @@ test('charging: Grab partner stations take 5% off, others charge full price', as
   assert.match(lines, /paid \$1\.40 by KHQR at Aeon Mall 1 Charger: not a Grab partner, full price/);
   await assert.rejects(svc.payCharge('drv_sokha', { stationId: 'nope' }));
 });
+
+test('GrabCoins: partner charging, dealer check-up and 5-star ratings', async () => {
+  const svc = new Ev360Service(new MemoryStore());
+  let d = await svc.driverView('drv_sokha');
+  assert.equal(d.coins.balance, 30, 'seeded with three 5-star ratings');
+  d = await svc.rateTrip('drv_sokha');
+  assert.equal(d.coins.balance, 40);
+  d = await svc.payCharge('drv_sokha', { stationId: 'st_1' });
+  assert.equal(d.coins.balance, 60, 'partner charge earns 20');
+  await svc.startTrial('drv_sokha');
+  d = await svc.bookService('drv_sokha', { centerId: 'sc_onion', service: 'general', slot: 'Thu 9:00' });
+  const b = d.bookings[0];
+  for (const status of ['confirmed', 'in_progress', 'done']) await svc.setBookingStatus('dlr_onion', b.id, { status });
+  d = await svc.driverView('drv_sokha');
+  assert.equal(d.coins.balance, 110, 'finished check-up earns 50');
+  assert.ok(d.coins.history.some((c) => /check-up at ONiON/.test(c.reason)));
+  const g = await svc.grabView();
+  assert.equal(g.kpis.coins_given, 110);
+});

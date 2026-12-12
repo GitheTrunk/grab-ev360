@@ -205,3 +205,7 @@ export function Vehicle({ type, color = '#00b14f', size = 64 }: { type: '2W' | '
     </svg>
   );
 }
+
+export function Coin({ size = 22 }: { size?: number }) {
+  return <span aria-hidden="true" style={{ width: size, height: size, fontSize: size * 0.5 }} className="grid shrink-0 place-items-center rounded-full bg-[#f5b400] font-black text-white ring-2 ring-[#ffd966]">G</span>;
+}

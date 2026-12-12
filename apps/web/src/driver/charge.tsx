@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { api, type Station } from '../api';
 import { useT } from '../i18n';
-import { Button, Card, cx, Row, Tag } from '../ui';
+import { Button, Card, Coin, cx, Row, Tag } from '../ui';
 import type { ScreenProps } from './screens';
 
 const usd = (n: number) => `$${n.toFixed(2)}`;
@@ -145,7 +145,7 @@ export default function Charge({ v, catalog, busy, act }: ScreenProps) {
                   <span className="mt-1 block text-[11px] text-mut">{t('Sample code for the demo')}</span>
                 </div>
               </div>
-              <Button disabled={busy} onClick={() => act(() => api.payCharge(st.id), undefined, t('Paid {amount} with KHQR at {name}', { amount: usd(q.pay), name: st.name })).then(() => setPhase('paid'))}>
+              <Button disabled={busy} onClick={() => act(() => api.payCharge(st.id), undefined, partner ? t('Paid {amount} · +{n} GrabCoins', { amount: usd(q.pay), n: v.coins.rules.charge }) : t('Paid {amount} with KHQR at {name}', { amount: usd(q.pay), name: st.name })).then(() => setPhase('paid'))}>
                 {t('I have paid {amount}', { amount: usd(q.pay) })}
               </Button>
             </div>
@@ -156,6 +156,7 @@ export default function Charge({ v, catalog, busy, act }: ScreenProps) {
               <div className="rounded-lg bg-grab-light px-3 py-2 text-sm text-grab-dark">
                 <b className="block">{t('Paid {amount} with KHQR', { amount: usd(q.pay) })}</b>
                 {partner ? t('Grab partner discount saved you {amount}.', { amount: usd(q.saved) }) : t('Full price, no Grab discount at this station.')}
+                {partner && <span className="mt-1 flex items-center gap-1.5 font-semibold text-sun-dark"><Coin size={18} />{t('+{n} GrabCoins for charging at a Grab partner', { n: v.coins.rules.charge })}</span>}
               </div>
               <Button variant="ghost" onClick={() => { setPhase('idle'); setPct(20); }}>{t('Done')}</Button>
             </div>

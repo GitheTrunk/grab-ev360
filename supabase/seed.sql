@@ -59,4 +59,7 @@ insert into support_tickets (id, driver_id, topic, channel, status, created_at, 
 insert into events (id, created_at, actor, text) values ('ev_1', '2026-12-09T16:48:06.301Z', 'dealer', 'Tuk EV Center posted a 2022 ONiON T1 for certification');
 insert into events (id, created_at, actor, text) values ('ev_2', '2026-12-09T15:53:06.301Z', 'driver', 'Vanna started a free 7-day trial');
 insert into events (id, created_at, actor, text) values ('ev_3', '2026-12-09T14:28:06.301Z', 'grab', 'Grab certified a 2024 Sunra Robo-S from Moto Hub PP');
+insert into events (id, created_at, actor, text) values ('ev_4', '2026-12-09T13:48:06.301Z', 'grab', 'Grab gave Sokha 10 GrabCoins for a 5-star rating from a passenger');
+insert into events (id, created_at, actor, text) values ('ev_5', '2026-12-09T12:48:06.301Z', 'grab', 'Grab gave Sokha 10 GrabCoins for a 5-star rating from a passenger');
+insert into events (id, created_at, actor, text) values ('ev_6', '2026-12-09T11:48:06.301Z', 'grab', 'Grab gave Sokha 10 GrabCoins for a 5-star rating from a passenger');
 

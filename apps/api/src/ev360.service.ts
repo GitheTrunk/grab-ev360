@@ -33,6 +33,16 @@ const BOOKING_FLOW: Record<BookingStatus, BookingStatus[]> = {
   cancelled: [],
 };
 
+/** GrabCoins: Grab rewards EV drivers for charging at partners, dealer check-ups and 5-star ratings. */
+export const COINS = { charge: 20, checkup: 50, rating: 10 } as const;
+const COIN_RE = /^Grab gave (.+?) (\d+) GrabCoins for (.+)$/;
+export const coinEvents = (events: EventRow[], name?: string) =>
+  events
+    .map((e) => ({ e, m: COIN_RE.exec(e.text) }))
+    .filter((x): x is { e: EventRow; m: RegExpExecArray } => !!x.m && (!name || x.m[1] === name))
+    .map(({ e, m }) => ({ amount: Number(m[2]), reason: m[3], at: e.created_at }))
+    .sort((a, b) => b.at.localeCompare(a.at));
+
 export const dailyPayment = (o: Pick<Offer, 'price' | 'tradein_value' | 'months'>) =>
   round2((o.price - o.tradein_value) / (o.months * WORK_DAYS_PER_MONTH));
 
@@ -90,7 +100,7 @@ export class Ev360Service {
 
   async driverView(driverId: string) {
     const d = await this.driver(driverId);
-    const [types, dealers, tradeins, offers, listings, plans, centers, bookings, tickets] = await Promise.all([
+    const [types, dealers, tradeins, offers, listings, plans, centers, bookings, tickets, events] = await Promise.all([
       this.store.all('vehicle_types'),
       this.store.all('dealers'),
       this.store.all('tradeins'),
@@ -100,8 +110,10 @@ export class Ev360Service {
       this.store.all('service_centers'),
       this.store.all('service_bookings'),
       this.store.all('support_tickets'),
+      this.store.all('events'),
     ]);
     const vt = types.find((t) => t.id === d.type)!;
+    const coinLog = coinEvents(events, d.name);
     const dealerName = (dealerId: string) => dealers.find((x) => x.id === dealerId)?.name ?? 'Dealer';
     const cap = round2(d.earn_day * AFFORDABILITY_CAP - d.debt_day);
     const myOffers = offers
@@ -134,6 +146,7 @@ export class Ev360Service {
         }))
         .sort((a, b) => a.price - b.price),
       my_listing: listings.find((l) => l.seller_id === d.id) ?? null,
+      coins: { balance: coinLog.reduce((n, c) => n + c.amount, 0), history: coinLog.slice(0, 5), rules: COINS },
       can_book_service: d.stage !== 'interested',
       bookings: bookings
         .filter((b) => b.driver_id === d.id)
@@ -320,6 +333,14 @@ export class Ev360Service {
     await this.log('driver', saved
       ? `${d.name} paid $${paid.toFixed(2)} by KHQR at ${st.name}: Grab partner, saved $${saved.toFixed(2)} (${Math.round(st.grab_discount * 100)}%)`
       : `${d.name} paid $${paid.toFixed(2)} by KHQR at ${st.name}: not a Grab partner, full price`);
+    if (saved) await this.log('grab', `Grab gave ${d.name} ${COINS.charge} GrabCoins for charging at ${st.name}`);
+    return this.driverView(driverId);
+  }
+
+  /** Demo: the driver finishes a trip and the passenger rates it 5 stars. */
+  async rateTrip(driverId: string) {
+    const d = await this.driver(driverId);
+    await this.log('grab', `Grab gave ${d.name} ${COINS.rating} GrabCoins for a 5-star rating from a passenger`);
     return this.driverView(driverId);
   }
 
@@ -452,6 +473,9 @@ export class Ev360Service {
     const drv = (await this.store.all('drivers')).find((x) => x.id === b.driver_id);
     const label = { confirmed: 'confirmed', in_progress: 'started', done: 'finished', cancelled: 'declined', requested: 'reopened' }[next];
     await this.log('dealer', `${center.name} ${label} ${drv?.name ?? 'a driver'}'s ${serviceName(b.service)}`);
+    if (next === 'done' && drv) {
+      await this.log('grab', `Grab gave ${drv.name} ${COINS.checkup} GrabCoins for a check-up at ${center.name}`);
+    }
     if (next === 'done' && b.price > 0) {
       await this.log('grab', `Service commission: Grab earns $${(b.price * SERVICE_COMMISSION).toFixed(2)} from ${center.name}`);
     }
@@ -513,6 +537,7 @@ export class Ev360Service {
         services_open: bookings.filter((b) => ['requested', 'confirmed', 'in_progress'].includes(b.status)).length,
         services_done: bookings.filter((b) => b.status === 'done').length,
         support_open: tickets.filter((x) => x.status === 'open').length,
+        coins_given: coinEvents(events).reduce((n, c) => n + c.amount, 0),
       },
       support: tickets
         .sort((a, b) => (a.status === 'resolved' ? 1 : 0) - (b.status === 'resolved' ? 1 : 0) || byNewest(a, b))

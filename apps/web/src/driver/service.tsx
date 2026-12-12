@@ -92,6 +92,7 @@ export default function Service({ v, catalog, busy, go, act }: ScreenProps) {
             ))}
           </div>
           {care && <div className="text-xs text-grab-dark">{t('EV360 Care: 10% off at partner centers')}</div>}
+          <div className="text-xs font-semibold text-sun-dark">{t('+{n} GrabCoins when the dealer finishes your check-up', { n: v.coins.rules.checkup })}</div>
           <div className="grid grid-cols-3 gap-2">
             {SLOTS.map((s) => (
               <button key={s} onClick={() => setSlot(s)} className={cx('rounded-xl border py-2 text-xs font-semibold', slot === s ? 'border-grab bg-grab-light text-grab-dark' : 'border-line')}>{t(s)}</button>

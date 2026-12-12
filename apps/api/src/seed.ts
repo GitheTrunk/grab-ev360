@@ -299,6 +299,9 @@ export function seed(): Db {
       { id: 'ev_1', created_at: ago(40), actor: 'dealer', text: 'Tuk EV Center posted a 2022 ONiON T1 for certification' },
       { id: 'ev_2', created_at: ago(95), actor: 'driver', text: 'Vanna started a free 7-day trial' },
       { id: 'ev_3', created_at: ago(180), actor: 'grab', text: 'Grab certified a 2024 Sunra Robo-S from Moto Hub PP' },
+      { id: 'ev_4', created_at: ago(240), actor: 'grab', text: 'Grab gave Sokha 10 GrabCoins for a 5-star rating from a passenger' },
+      { id: 'ev_5', created_at: ago(300), actor: 'grab', text: 'Grab gave Sokha 10 GrabCoins for a 5-star rating from a passenger' },
+      { id: 'ev_6', created_at: ago(360), actor: 'grab', text: 'Grab gave Sokha 10 GrabCoins for a 5-star rating from a passenger' },
     ],
   };
 }

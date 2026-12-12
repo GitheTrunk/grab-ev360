@@ -69,6 +69,12 @@ export class DriverController {
     return this.svc.setPlan(id, body ?? {});
   }
 
+  @Post('rating')
+  @HttpCode(200)
+  rating(@Param('id') id: string) {
+    return this.svc.rateTrip(id);
+  }
+
   @Post('payoff')
   @HttpCode(200)
   payoff(@Param('id') id: string) {
