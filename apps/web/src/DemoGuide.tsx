@@ -37,18 +37,21 @@ export default function DemoGuide({ onClose }: { onClose: () => void }) {
             <li key={i}>
               <Link
                 to={s.role}
+                aria-current={i === next ? 'step' : undefined}
                 className={cx(
                   'flex h-full gap-2 rounded-xl border px-2.5 py-1.5 text-xs leading-snug transition hover:border-grab',
-                  s.done ? 'border-grab-light bg-grab-light/60' : i === next ? 'border-grab ring-1 ring-grab' : 'border-line',
-                  loc.pathname === s.role && !s.done && i === next && 'bg-[#fffbea]',
+                  i === next ? 'border-grab bg-[#fffbea] ring-1 ring-grab' : s.done ? 'border-line bg-paper/60 text-mut' : 'border-line',
                 )}
               >
-                <span className={cx('grid h-5 w-5 shrink-0 place-items-center rounded-full text-[11px] font-bold', s.done ? 'bg-grab text-white' : 'bg-paper text-mut')}>
-                  {i + 1}
+                <span className={cx('grid h-5 w-5 shrink-0 place-items-center rounded-full text-[11px] font-bold', s.done ? 'bg-grab text-white' : i === next ? 'bg-ink text-white' : 'bg-paper text-mut')}>
+                  {s.done ? '✓' : i + 1}
                 </span>
                 <span className="min-w-0">
-                  <b className="block text-[10px] uppercase tracking-wide text-mut">{t(s.who)}</b>
-                  <span className="line-clamp-2">{t(s.text)}</span>
+                  <b className="flex items-center gap-1 text-[10px] uppercase tracking-wide text-mut">
+                    {t(s.who)}
+                    {i === next && <span className="rounded bg-grab px-1 text-[9px] text-white">{t('Next')}</span>}
+                  </b>
+                  <span className={cx(i === next && 'font-semibold text-ink')}>{t(s.text)}</span>
                 </span>
               </Link>
             </li>

@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useState, type ReactNode } from 'react';
 import { api, ago, money, type GrabView, type Mission, type MissionKind } from '../api';
 import { useAction, useLive } from '../hooks';
 import { useT } from '../i18n';
@@ -12,14 +12,15 @@ const ACTOR: Record<string, [string, string]> = {
   system: ['System', 'bg-paper text-mut'],
 };
 
-function Kpi({ label, value, note, accent }: { label: string; value: string | number; note?: string; accent?: boolean }) {
-  return (
-    <Card tone={accent ? 'hero' : undefined}>
+function Kpi({ label, value, note, accent, onClick }: { label: string; value: ReactNode; note?: string; accent?: boolean; onClick?: () => void }) {
+  const body = (
+    <Card tone={accent ? 'hero' : undefined} className={onClick ? 'h-full transition group-hover:border-grab' : undefined}>
       <div className="text-4xl font-bold leading-none">{value}</div>
       <div className={cx('mt-1.5 text-sm font-semibold', accent ? 'text-white' : 'text-ink')}>{label}</div>
       {note && <div className={cx('text-xs', accent ? 'text-white/85' : 'text-mut')}>{note}</div>}
     </Card>
   );
+  return onClick ? <button type="button" onClick={onClick} className="group text-left">{body}</button> : body;
 }
 
 function Funnel({ steps }: { steps: GrabView['funnel'] }) {
@@ -52,8 +53,8 @@ function MissionPanel({ missions, busy, publish }: { missions: Mission[]; busy: 
   const [title, setTitle] = useState('');
   const field = 'min-h-10 w-full rounded-lg border border-line bg-white px-2.5 text-sm';
   return (
-    <>
-      <h3 className="pt-1 text-sm font-bold">{t('Coin missions')}</h3>
+    <div id="coin-missions" className="scroll-mt-2 space-y-2">
+      <h3 className="flex items-center gap-1.5 text-sm font-bold"><Coin size={16} />{t('Coin missions')}</h3>
       <Card className="space-y-2 text-sm">
         <div className="grid grid-cols-3 gap-2">
           <label className="col-span-3 text-xs text-mut">{t('Drivers must complete')}
@@ -73,7 +74,7 @@ function MissionPanel({ missions, busy, publish }: { missions: Mission[]; busy: 
           </div>
         ))}
       </Card>
-    </>
+    </div>
   );
 }
 
@@ -100,11 +101,17 @@ export default function GrabDashboard() {
         <h1 className="text-xl font-bold">{t('Every driver, dealer and battery in one place')}</h1>
       </div>
 
-      <div className="grid shrink-0 grid-cols-2 gap-3 lg:grid-cols-4">
+      <div className="grid shrink-0 grid-cols-2 gap-3 lg:grid-cols-5">
         <Kpi accent label={t('drivers switched (sample data)')} value={v.kpis.switched} note={v.kpis.live_switches ? t('+{n} during this demo', { n: v.kpis.live_switches }) : t('Phnom Penh pilot')} />
         <Kpi label={t('certified used EVs live')} value={v.kpis.certified} note={t('{n} waiting for battery check', { n: v.kpis.pending })} />
         <Kpi label={t('tonnes of CO₂ avoided a year')} value={v.kpis.co2_tonnes} note={t('About 1.9 t per switched vehicle')} />
         <Kpi label={t('service bookings open')} value={v.kpis.services_open} note={t('{n} completed at partner centers', { n: v.kpis.services_done })} />
+        <Kpi
+          label={t('coin missions live')}
+          value={<span className="flex items-center gap-2">{v.missions?.length ?? 0}<Coin size={28} /></span>}
+          note={t('{n} GrabCoins given · tap to post a mission', { n: (v.kpis.coins_given ?? 0).toLocaleString() })}
+          onClick={() => document.getElementById('coin-missions')?.scrollIntoView({ behavior: 'smooth', block: 'start' })}
+        />
       </div>
 
       <div className="grid gap-5 lg:min-h-0 lg:flex-1 lg:grid-cols-3">
@@ -146,6 +153,8 @@ export default function GrabDashboard() {
         <SupportInbox tickets={v.support ?? []} open={v.kpis.support_open ?? 0} busy={act.busy} reply={reply} />
 
         <Panel title={t('Grab earns at every step')}>
+          <MissionPanel missions={v.missions ?? []} busy={act.busy} publish={async (m) => { const next = await act.run(() => api.createMission(m)); if (next) live.setData(next); return !!next; }} />
+
           <Card className="space-y-2 text-sm">
             <div className="flex justify-between"><span>{t('Dealer referral fees (2.5% per sale)')}</span><b>{money(v.revenue.referral)}</b></div>
             <div className="flex justify-between"><span>{t('Service center commissions (10%)')}</span><b>{money(v.revenue.service, true)}</b></div>
@@ -154,8 +163,6 @@ export default function GrabDashboard() {
             <div className="flex justify-between"><span>{t('GrabCoins given to EV drivers')}</span><b className="text-sun-dark">{(v.kpis.coins_given ?? 0).toLocaleString()}</b></div>
             <p className="pt-1 text-xs text-mut">{t('Live figures from this demo’s data. Grab never owns a vehicle or lends money.')}</p>
           </Card>
-
-          <MissionPanel missions={v.missions ?? []} busy={act.busy} publish={async (m) => { const next = await act.run(() => api.createMission(m)); if (next) live.setData(next); return !!next; }} />
 
           <h3 className="pt-1 text-sm font-bold">{t('Live activity')}</h3>
           <Card className="p-0">

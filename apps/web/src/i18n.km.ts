@@ -628,4 +628,7 @@ export const KM: Record<string, string> = {
   'e.g. Rainy week charging bonus': 'ឧ. រង្វាន់សាកថ្មសប្តាហ៍ភ្លៀង',
   'Publish to EV drivers': 'ផ្សព្វផ្សាយទៅអ្នកបើកបរ EV',
   '{n} drivers finished': 'អ្នកបើកបរ {n} នាក់បានបញ្ចប់',
+  'Next': 'បន្ទាប់',
+  'coin missions live': 'បេសកកម្មកាក់កំពុងដំណើរការ',
+  '{n} GrabCoins given · tap to post a mission': 'បានផ្តល់ GrabCoins {n} · ចុចដើម្បីបង្ហោះបេសកកម្ម',
 };
