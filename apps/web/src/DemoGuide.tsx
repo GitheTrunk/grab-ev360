@@ -1,4 +1,5 @@
-import { Link, useLocation } from 'react-router-dom';
+import { useEffect, useState } from 'react';
+import { Link } from 'react-router-dom';
 import { api, DEFAULT_DEALER_ID } from './api';
 import { useLive } from './hooks';
 import { useT } from './i18n';
@@ -9,7 +10,6 @@ const SEEDED = /^lst_\d+$/;
 /** The 2-minute story for judges. Each step ticks itself off from live data. */
 export default function DemoGuide({ onClose }: { onClose: () => void }) {
   const t = useT();
-  const loc = useLocation();
   const live = useLive(async () => {
     const [d, dl] = await Promise.all([api.driver(), api.dealer(DEFAULT_DEALER_ID)]);
     return { d, dl };
@@ -27,6 +27,10 @@ export default function DemoGuide({ onClose }: { onClose: () => void }) {
     { role: '/driver', who: 'Driver', text: 'Two years later: pay off, resell, the loop closes', done: !!d?.my_listing },
   ];
   const next = steps.findIndex((s) => !s.done);
+  // The step the presenter clicked. When the story moves on, follow the new next step again.
+  const [picked, setPicked] = useState<number | null>(null);
+  useEffect(() => setPicked(null), [next]);
+  const current = picked ?? next;
 
   return (
     <div className="border-b border-line bg-white">
@@ -37,13 +41,14 @@ export default function DemoGuide({ onClose }: { onClose: () => void }) {
             <li key={i}>
               <Link
                 to={s.role}
-                aria-current={i === next ? 'step' : undefined}
+                onClick={() => setPicked(i)}
+                aria-current={i === current ? 'step' : undefined}
                 className={cx(
                   'flex h-full gap-2 rounded-xl border px-2.5 py-1.5 text-xs leading-snug transition hover:border-grab',
-                  i === next ? 'border-grab bg-[#fffbea] ring-1 ring-grab' : s.done ? 'border-line bg-paper/60 text-mut' : 'border-line',
+                  i === current ? 'border-grab bg-[#fffbea] ring-1 ring-grab' : s.done ? 'border-line bg-paper/60 text-mut' : 'border-line',
                 )}
               >
-                <span className={cx('grid h-5 w-5 shrink-0 place-items-center rounded-full text-[11px] font-bold', s.done ? 'bg-grab text-white' : i === next ? 'bg-ink text-white' : 'bg-paper text-mut')}>
+                <span className={cx('grid h-5 w-5 shrink-0 place-items-center rounded-full text-[11px] font-bold', s.done ? 'bg-grab text-white' : i === current ? 'bg-ink text-white' : 'bg-paper text-mut')}>
                   {s.done ? '✓' : i + 1}
                 </span>
                 <span className="min-w-0">
@@ -51,7 +56,7 @@ export default function DemoGuide({ onClose }: { onClose: () => void }) {
                     {t(s.who)}
                     {i === next && <span className="rounded bg-grab px-1 text-[9px] text-white">{t('Next')}</span>}
                   </b>
-                  <span className={cx(i === next && 'font-semibold text-ink')}>{t(s.text)}</span>
+                  <span className={cx(i === current && 'font-semibold text-ink')}>{t(s.text)}</span>
                 </span>
               </Link>
             </li>
