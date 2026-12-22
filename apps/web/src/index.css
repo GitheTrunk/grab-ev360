@@ -23,3 +23,8 @@ button:disabled { cursor: not-allowed; opacity: .5; }
 .scroll-thin::-webkit-scrollbar-thumb { background: var(--color-line); border-radius: 3px; }
 @keyframes pop { from { transform: translateY(6px); opacity: 0 } to { transform: none; opacity: 1 } }
 .pop { animation: pop .25s ease-out; }
+
+/* Khmer screens use Google Sans; Kantumruy Pro is the fallback. */
+html:lang(km) {
+  --font-sans: "Google Sans", "Kantumruy Pro", ui-sans-serif, system-ui, sans-serif;
+}
