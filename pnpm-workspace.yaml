@@ -1,0 +1,6 @@
+packages:
+  - apps/*
+
+# fsevents ships a prebuilt binary, so its install script is not needed.
+allowBuilds:
+  fsevents: false

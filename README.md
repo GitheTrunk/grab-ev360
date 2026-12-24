@@ -23,13 +23,15 @@ The **Demo story** bar at the top ticks each step off from live data. **Reset de
 
 ## Run locally
 
-```bash
-# API on http://localhost:3001 (uses an in-memory store when Supabase keys are not set)
-cd apps/api && npm install && npm run dev
+Needs Node 20+ and [pnpm](https://pnpm.io/installation). From the main folder:
 
-# Web on http://localhost:5173 (proxies /api to the API)
-cd apps/web && npm install && npm run dev
+```bash
+pnpm install   # once, installs both apps
+pnpm dev       # starts the API (http://localhost:3001) and the web app (http://localhost:5173)
 ```
+
+The API uses an in-memory store when Supabase keys are not set. `pnpm build` and `pnpm test` cover both apps; Turborepo skips work that has not changed.
+To run one app only: `pnpm --filter ev360-api dev` or `pnpm --filter ev360-web dev`.
 
 ## Deploy
 
@@ -60,7 +62,7 @@ Row Level Security is on with no policies, so the public anon key can’t read o
 ## CI/CD
 
 - **Deploy:** Vercel deploys both projects automatically on every push to `main` (only the app whose folder changed is rebuilt). Changing an environment variable still needs one manual Redeploy.
-- **Checks:** GitHub Actions (`.github/workflows/ci.yml`) type-checks and builds both apps and runs the demo-story tests (`cd apps/api && npm test`) on every push and pull request.
+- **Checks:** GitHub Actions (`.github/workflows/ci.yml`) type-checks and builds both apps and runs the demo-story tests (`pnpm test`) on every push and pull request.
 - **Database:** schema changes are not automatic. Run the new SQL in the Supabase SQL Editor.
 
 ## API routes
@@ -77,6 +79,6 @@ Row Level Security is on with no policies, so the public anon key can’t read o
 | POST | `/grab/listings/:listingId/certify` | Approve (`{"approve":true}`) or reject a listing |
 | POST | `/grab/support/:ticketId/reply` | Answer a driver (`{"message":"…"}`) and/or close it (`{"resolve":true}`) |
 
-After changing `apps/api/src/seed.ts`, run `npm run seed:sql` in `apps/api` to regenerate `supabase/seed.sql`.
+After changing `apps/api/src/seed.ts`, run `pnpm seed:sql` to regenerate `supabase/seed.sql`.
 
 All prices and figures are illustrative sample data for the pitch.

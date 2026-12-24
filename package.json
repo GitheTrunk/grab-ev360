@@ -1,0 +1,17 @@
+{
+  "name": "grab-ev360",
+  "private": true,
+  "packageManager": "pnpm@11.10.0",
+  "engines": {
+    "node": ">=20"
+  },
+  "scripts": {
+    "dev": "turbo run dev",
+    "build": "turbo run build",
+    "test": "turbo run test",
+    "seed:sql": "pnpm --filter ev360-api run seed:sql"
+  },
+  "devDependencies": {
+    "turbo": "^2.11.17"
+  }
+}

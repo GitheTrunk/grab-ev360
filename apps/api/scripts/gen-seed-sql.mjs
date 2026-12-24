@@ -1,4 +1,4 @@
-// Writes supabase/seed.sql from src/seed.ts (run `npm run build` first).
+// Writes supabase/seed.sql from src/seed.ts (run `pnpm run build` first).
 import { writeFileSync } from 'node:fs';
 import { seed } from '../dist/seed.js';
 
