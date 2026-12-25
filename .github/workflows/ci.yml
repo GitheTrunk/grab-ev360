@@ -1,10 +1,9 @@
 name: CI
 
-# Checks every push and pull request. Vercel deploys main on its own;
-# this catches a broken build or a broken demo story before judges see it.
+# Checks every pull request and every push to main and mvp.
 on:
   push:
-    branches: [main]
+    branches: [main, mvp]
   pull_request:
 
 concurrency:
@@ -13,7 +12,7 @@ concurrency:
 
 jobs:
   api:
-    name: API · build and demo-story tests
+    name: API · build and tests
     runs-on: ubuntu-latest
     defaults:
       run:
@@ -29,7 +28,7 @@ jobs:
       - run: pnpm test
 
   web:
-    name: Web · type-check and build
+    name: Web · build and translations
     runs-on: ubuntu-latest
     defaults:
       run:
@@ -43,3 +42,4 @@ jobs:
           cache: pnpm
       - run: pnpm install --frozen-lockfile
       - run: pnpm run build
+      - run: pnpm test

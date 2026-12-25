@@ -6,14 +6,12 @@
     "build": "tsc -p tsconfig.json",
     "start": "node dist/main.js",
     "dev": "tsc -p tsconfig.json && node dist/main.js",
-    "seed:sql": "pnpm run build && node scripts/gen-seed-sql.mjs",
-    "test": "pnpm run build && node --test test/story.test.mjs"
+    "test": "pnpm run build && node --test test/*.test.mjs"
   },
   "dependencies": {
     "@nestjs/common": "^12.6.3",
     "@nestjs/core": "^12.6.3",
     "@nestjs/platform-express": "^12.6.3",
-    "@supabase/supabase-js": "^2.120.0",
     "reflect-metadata": "^0.2.2",
     "rxjs": "^7.8.2"
   },
@@ -24,6 +22,6 @@
   },
   "type": "module",
   "engines": {
-    "node": ">=20"
+    "node": ">=20.12"
   }
 }

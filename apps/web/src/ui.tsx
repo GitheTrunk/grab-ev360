@@ -7,7 +7,7 @@ export function Card({ children, className, tone }: { children: ReactNode; class
     <div
       className={cx(
         'rounded-xl p-4 pop',
-        tone === 'hero' ? 'bg-grab text-white' : tone === 'soft' ? 'bg-grab-light' : 'bg-white border border-line',
+        tone === 'hero' ? 'bg-brand text-white' : tone === 'soft' ? 'bg-brand-light' : 'bg-white border border-line',
         className,
       )}
     >
@@ -23,9 +23,9 @@ export function Button({ variant = 'primary', className, ...p }: ButtonHTMLAttri
       className={cx(
         'min-h-11 rounded-xl px-4 py-2.5 font-semibold transition active:scale-[.98]',
         className?.includes('w-auto') ? 'shrink-0' : 'w-full',
-        variant === 'primary' && 'bg-grab text-white hover:bg-grab-dark',
-        variant === 'ghost' && 'bg-grab-light text-grab-dark hover:bg-[#d4f0e0]',
-        variant === 'white' && 'bg-white text-grab-dark',
+        variant === 'primary' && 'bg-brand text-white hover:bg-brand-dark',
+        variant === 'ghost' && 'bg-brand-light text-brand-dark hover:bg-[#d4f0e0]',
+        variant === 'white' && 'bg-white text-brand-dark',
         variant === 'danger' && 'bg-white border border-alert text-alert',
         className,
       )}
@@ -33,22 +33,9 @@ export function Button({ variant = 'primary', className, ...p }: ButtonHTMLAttri
   );
 }
 
-/** A titled column that fills the height it is given on wide screens and scrolls inside itself. */
-export function Panel({ title, aside, children, className }: { title: ReactNode; aside?: ReactNode; children: ReactNode; className?: string }) {
-  return (
-    <section className={cx('flex flex-col gap-2 lg:min-h-0', className)}>
-      <div className="flex shrink-0 items-end justify-between gap-2">
-        <h2 className="text-base font-bold leading-tight">{title}</h2>
-        {aside}
-      </div>
-      <div className="scroll-thin space-y-3 lg:min-h-0 lg:flex-1 lg:overflow-y-auto lg:pr-1">{children}</div>
-    </section>
-  );
-}
-
 export function Tag({ children, tone = 'green' }: { children: ReactNode; tone?: 'green' | 'sun' | 'red' | 'grey' | 'blue' }) {
   const t = {
-    green: 'bg-grab-light text-grab-dark',
+    green: 'bg-brand-light text-brand-dark',
     sun: 'bg-sun-light text-sun-dark',
     red: 'bg-[#fde8e2] text-alert',
     grey: 'bg-paper text-mut',
@@ -66,7 +53,7 @@ export function Row({ label, value, className }: { label: ReactNode; value: Reac
   );
 }
 
-export function Meter({ pct, color = 'bg-grab', track = 'bg-paper' }: { pct: number; color?: string; track?: string }) {
+export function Meter({ pct, color = 'bg-brand', track = 'bg-paper' }: { pct: number; color?: string; track?: string }) {
   return (
     <div className={cx('h-2 w-full overflow-hidden rounded-full', track)}>
       <div className={cx('h-full rounded-full transition-all duration-500', color)} style={{ width: `${Math.min(100, Math.max(0, pct))}%` }} />
@@ -79,22 +66,12 @@ export function ErrorNote({ error }: { error: string | null }) {
   return <div className="rounded-xl bg-[#fde8e2] px-3 py-2 text-sm text-alert">{error}</div>;
 }
 
-export function Battery({ pct }: { pct: number }) {
-  const c = pct >= 90 ? 'bg-grab' : pct >= 80 ? 'bg-sun' : 'bg-alert';
-  return (
-    <span className="inline-flex items-center gap-2 text-sm font-semibold">
-      <span className="h-1.5 w-12 overflow-hidden rounded-full bg-paper"><span className={cx('block h-full rounded-full', c)} style={{ width: `${pct}%` }} /></span>
-      {pct}%
-    </span>
-  );
-}
-
 /**
  * Real vehicle photos in public/vehicles, by model name. Add a file there and list it here;
  * models without a photo fall back to the drawing.
  */
 export const VEHICLE_PHOTOS: Record<string, string> = {
-  // 'ONiON T1': '/vehicles/onion-t1.jpg',
+  // 'Model name': '/vehicles/model-name.jpg',
 };
 
 /** A vehicle shown like a listing photo: the real photo when we have one, otherwise the side-view drawing. */
@@ -111,7 +88,7 @@ export function VehiclePhoto({ type, model, label, ev = true, className, size = 
 }
 
 /** Side-view drawings of an electric scooter (2W), tuk-tuk (3W) and car (4W) in a white body with an accent band
- * (Grab green for EVs, grey for the old petrol vehicle). No people, no logos. */
+ * (green for EVs, grey for the old petrol vehicle). No people, no logos. */
 export function Vehicle({ type, color = '#00b14f', size = 64 }: { type: '2W' | '3W' | '4W'; color?: string; size?: number }) {
   const h = Math.round(size * 0.6);
   const tyre = '#1f2421';
@@ -204,8 +181,4 @@ export function Vehicle({ type, color = '#00b14f', size = 64 }: { type: '2W' | '
       <path d="M5 42 L9 41.5 L9 44.5 L5 45 Z" fill="#e4572e" />
     </svg>
   );
-}
-
-export function Coin({ size = 22 }: { size?: number }) {
-  return <span aria-hidden="true" style={{ width: size, height: size, fontSize: size * 0.5 }} className="grid shrink-0 place-items-center rounded-full bg-[#f5b400] font-black text-white ring-2 ring-[#ffd966]">G</span>;
 }

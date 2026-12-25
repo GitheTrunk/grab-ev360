@@ -1,0 +1,55 @@
+# Guide for coding agents
+
+EV360 is an MVP for drivers in Cambodia: savings estimate → request → dealer offers → accept → handover. Read `docs/TASKS.md` for your task and `docs/API.md` for the API agreement before you write code.
+
+## Commands
+
+Run from the main folder. Use pnpm, never npm or yarn.
+
+- `pnpm install`, then `pnpm dev` (API on 3000, web on 5173)
+- `pnpm build` and `pnpm test`: both must pass before you say a task is done
+- One app only: `pnpm --filter ev360-api test`, `pnpm --filter ev360-web build`
+- The API does not reload by itself: restart it after a change
+
+## Where things go
+
+| What | Where |
+|---|---|
+| Business rules (30% limit, daily payment) | `apps/api/src/rules.ts` |
+| What users can do, and checks on it | `apps/api/src/ev360.service.ts` |
+| Routes only, no logic | `apps/api/src/controllers.ts` |
+| Data access, behind the `Store` interface | `apps/api/src/store.ts` |
+| Data shapes | `apps/api/src/types.ts` |
+| Test people and prices, local only | `apps/api/src/dev-data.ts` |
+| API tests | `apps/api/test/` |
+| API client and response shapes | `apps/web/src/api.ts` |
+| Pages | `apps/web/src/driver/`, `dealer/`, `staff/` |
+| Shared buttons, cards, tags | `apps/web/src/ui.tsx` |
+| Khmer texts | `apps/web/src/i18n.km.ts` |
+
+## Rules
+
+1. **The API decides.** It enforces the 30% limit, who may do what and which step comes next. The web app may show these but is never the only check.
+2. **Privacy.** A dealer must not receive a driver's name, phone number, earnings or driver id before that driver accepts their offer. A test guards this: extend it, never weaken it.
+3. **One accepted offer per driver.** This must stay true when two requests arrive at the same moment.
+4. **No invented data outside `dev-data.ts` and tests.** No made-up totals, ratings or offers. Mark estimates as estimates.
+5. **Every visible text goes through `t('English text')`** with a Khmer line in `i18n.km.ts`. Say in the pull request which Khmer lines are new, so a native speaker can check them.
+6. **Phone first** for driver pages: check them at 375 px wide.
+7. **Secrets** go only in `.env` or the host's settings. Never in code, `.env.example`, a commit or a chat. The Supabase secret key must never reach `apps/web`.
+8. **No Grab name, logo or claim of a Grab connection.** EV360 is our own project.
+9. **Stay in the MVP.** Not now: GrabCoins, charging, used EV market, service bookings, care plans, trial, installments, support chat. They exist in the tag `showcase-v1`; do not bring them back unless a task says so.
+
+## Working with other people's agents
+
+- Work on one task, in the files that task lists. If you must change something outside them, say so in the pull request.
+- To change a route or a response: update `docs/API.md`, `apps/api` and `apps/web/src/api.ts` in the same pull request.
+- Branch from `mvp` and open the pull request into `mvp`. Never push to `main`: it goes to the live site.
+- API code uses ES modules: local imports end in `.js`, also for `.ts` files.
+- A new rule or a fixed bug comes with a test.
+
+## A task is done when
+
+- its "Done when" line in `docs/TASKS.md` is true
+- `pnpm build` and `pnpm test` pass
+- you ran the change in the browser if it is visible, in English and Khmer
+- `docs/API.md` and the README still describe what the app does

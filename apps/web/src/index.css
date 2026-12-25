@@ -2,9 +2,9 @@
 
 @theme {
   --font-sans: Inter, "Kantumruy Pro", ui-sans-serif, system-ui, sans-serif;
-  --color-grab: #00b14f;
-  --color-grab-dark: #00803a;
-  --color-grab-light: #e6f7ee;
+  --color-brand: #00b14f;
+  --color-brand-dark: #00803a;
+  --color-brand-light: #e6f7ee;
   --color-ink: #17201a;
   --color-mut: #617066;
   --color-line: #e3e9e5;

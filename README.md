@@ -1,84 +1,79 @@
-# Grab EV360 · Showcase
+# EV360
 
-A working prototype of **Grab EV360**, the full EV lifecycle as a service for Grab Cambodia (Techpreneur 2.0 × Grab).
-There is no login: a role switcher shows the same live data as the **Driver**, an **EV dealer** and **Grab**.
+EV360 helps drivers in Cambodia switch to an electric vehicle. A driver sees what they could save, asks for offers, compares real offers from dealers, and books the handover.
 
-| Part | Tech | Folder |
-|---|---|---|
-| Web app | React 19 + Vite + TypeScript + Tailwind 4 | `apps/web` |
-| API | NestJS 12 (TypeScript) | `apps/api` |
-| Database | Supabase (Postgres) | `supabase/` |
-| Hosting | Vercel (two projects: web and API) | |
+**We are building the MVP on the `mvp` branch.** `main` still holds the old pitch showcase (also saved as the tag `showcase-v1`).
 
-## The 2-minute demo story
+| Read this | For |
+|---|---|
+| [docs/TASKS.md](docs/TASKS.md) | **Start here:** who does what, in which order, and the deadline |
+| [AGENTS.md](AGENTS.md) | Rules for coding agents (Claude Code, Codex, Cursor and others) and people |
+| [docs/API.md](docs/API.md) | The API that the web and backend work agree on |
+| [MVP design](docs/superpowers/specs/2026-12-25-ev360-mvp-design.md) | What we are building, what we are not, and why |
 
-1. **Driver**: Sokha checks savings ($91/month) and joins the free 7-day trial. Dealers are asked to value the old TVS King.
-2. **Dealer**: ONiON Cambodia values the trade-in at $1,600 and sends an offer ($5.45/day, under Sokha’s 30% limit).
-3. **Dealer**: ONiON posts a used ONiON T1 with its battery health.
-4. **Grab**: Grab checks the battery against trip data and certifies the listing. It goes live in the driver marketplace.
-5. **Driver**: Sokha accepts the best offer and books the handover. Grab earns a $125 referral fee.
-6. **Driver**: “Skip 2 years”: Sokha pays off the EV, gets a 94% battery certificate and resells through the dealer. The loop closes.
+## Run it
 
-The **Demo story** bar at the top ticks each step off from live data. **Reset demo** restores the starting data.
-
-## Run locally
-
-Needs Node 20+ and [pnpm](https://pnpm.io/installation). From the main folder:
+Needs Node 20.12+ and [pnpm](https://pnpm.io/installation).
 
 ```bash
-pnpm install   # once, installs both apps
-pnpm dev       # starts the API (http://localhost:3001) and the web app (http://localhost:5173)
+git switch mvp
+pnpm install
+cp apps/api/.env.example apps/api/.env
+cp apps/web/.env.example apps/web/.env
+pnpm dev
 ```
 
-The API uses an in-memory store when Supabase keys are not set. `pnpm build` and `pnpm test` cover both apps; Turborepo skips work that has not changed.
-To run one app only: `pnpm --filter ev360-api dev` or `pnpm --filter ev360-web dev`.
+The API runs on http://localhost:3000. Open the web app:
 
-## Deploy
+| Page | Address |
+|---|---|
+| Driver | http://localhost:5173/driver |
+| Dealer | http://localhost:5173/dealer |
+| Staff | http://localhost:5173/staff |
 
-### 1. Supabase
-1. Create a project at [supabase.com](https://supabase.com) (free plan, region Singapore).
-2. Open **SQL Editor → New query**, paste `supabase/schema.sql`, press **Run**.
-3. Do the same with `supabase/seed.sql` (or press **Reset demo** in the app later).
-   Upgrading an existing database? Run the files in `supabase/migrations/` in order (each is safe to re-run), then press **Reset demo**.
-4. In **Project Settings → API**, note the **Project URL** and the **service_role** key. Keep the service key secret: it only goes into Vercel.
+There is no sign-in yet. To be someone else, add `?as=`, for example `/driver?as=drv_test_2` or `/dealer?as=dlr_test_b`. The people and prices are invented test data (`apps/api/src/dev-data.ts`). It lives in memory, so restarting the API resets it.
 
-Row Level Security is on with no policies, so the public anon key can’t read or change anything. Only the API can.
+**Try the journey:** ask for offers as the driver, send one as the dealer, accept it as the driver, propose a handover time, then look at the staff page.
 
-### 2. API on Vercel
-1. [vercel.com/new](https://vercel.com/new) → import this repo.
-2. **Root Directory**: `apps/api`. Framework preset: **NestJS** (detected automatically).
-3. Environment variables:
-   - `SUPABASE_URL` = Project URL
-   - `SUPABASE_SERVICE_ROLE_KEY` = service_role key
-   - `WEB_ORIGIN` = the web app URL from step 3 (add it after the web deploy, then redeploy). Optional: if empty, any origin is allowed.
-4. Deploy, then open `https://<api>.vercel.app/health`. It should say `"store":"supabase"`.
+API changes need a restart of `pnpm dev`. Web changes show right away.
 
-### 3. Web on Vercel
-1. Import the same repo again as a second project.
-2. **Root Directory**: `apps/web`. Framework preset: **Vite**.
-3. Environment variable: `VITE_API_URL` = `https://<api>.vercel.app` (no trailing slash).
-4. Deploy.
+## Check your work
 
-## CI/CD
+```bash
+pnpm build
+pnpm test
+```
 
-- **Deploy:** Vercel deploys both projects automatically on every push to `main` (only the app whose folder changed is rebuilt). Changing an environment variable still needs one manual Redeploy.
-- **Checks:** GitHub Actions (`.github/workflows/ci.yml`) type-checks and builds both apps and runs the demo-story tests (`pnpm test`) on every push and pull request.
-- **Database:** schema changes are not automatic. Run the new SQL in the Supabase SQL Editor.
+`pnpm test` runs the API journey tests and checks that every text in the web app has a Khmer translation. GitHub runs the same checks on every pull request.
 
-## API routes
+## What is in the repository
 
-| Method | Route | What it does |
-|---|---|---|
-| GET | `/health`, `/catalog` | Store type; vehicle types, dealers, plans, stations |
-| POST | `/demo/reset` | Restore the starting data |
-| GET | `/drivers/:id` | Driver screen data (savings, offers, plan, marketplace) |
-| POST | `/drivers/:id/type` · `/trial` · `/offers/:offerId/accept` · `/handover` · `/plan` · `/payoff` · `/resell` · `/listings/:listingId/reserve` · `/service` · `/service/:bookingId/cancel` · `/support` · `/support/:ticketId/message` · `/charge` · `/rating` | Driver actions (incl. service bookings, support questions, KHQR charging payments with the Grab partner discount, and a demo 5-star trip rating). Coin missions: `POST /grab/missions` (Grab publishes, drivers get a bonus when done). GrabCoins: +20 per partner charge, +50 per finished dealer check-up, +10 per 5-star rating |
-| GET | `/dealers/:id` | Dealer portal data |
-| POST | `/dealers/:id/offers` · `/listings` · `/listings/:listingId/sold` · `/service/:bookingId/status` | Dealer actions (incl. service bookings) |
-| GET | `/grab` | Funnel, KPIs, revenue, certification queue, driver support inbox, activity |
-| POST | `/grab/listings/:listingId/certify` | Approve (`{"approve":true}`) or reject a listing |
-| POST | `/grab/support/:ticketId/reply` | Answer a driver (`{"message":"…"}`) and/or close it (`{"resolve":true}`) |
+```
+apps/api    NestJS API: rules, data, permissions
+apps/web    React + Vite + Tailwind: driver, dealer and staff pages
+docs        Tasks, API agreement, design
+```
 
-After changing `apps/api/src/seed.ts`, run `pnpm seed:sql` to regenerate `supabase/seed.sql`.
+pnpm installs everything together, and Turborepo runs both apps and skips work that has not changed.
 
-All prices and figures are illustrative sample data for the pitch.
+## State of the MVP
+
+| Works today, with test data | Not built yet |
+|---|---|
+| Savings estimate | Sign-in and permissions |
+| Asking for offers | Real database |
+| Dealers sending and changing offers | Drivers entering their own details |
+| 30% safe limit, accepting one offer | Dealer confirming and completing the handover |
+| Proposing a handover time | Cancelling, withdrawing an offer |
+| Staff overview | Staff inviting dealers and editing costs |
+
+**Do not put real people's data in it yet:** without sign-in, anyone can act as anyone. The API refuses to start in production until task A1 is done.
+
+## Working together
+
+1. Pick a task in [docs/TASKS.md](docs/TASKS.md) and put your name on it.
+2. Branch from `mvp`: `git switch mvp && git pull && git switch -c a1-database`.
+3. Open a pull request **into `mvp`**, not `main`. Keep it to one task.
+4. Merge when the checks pass and one teammate has looked at it.
+
+Do not push to `main`: Vercel puts it on the live site automatically.
