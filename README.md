@@ -2,7 +2,7 @@
 
 EV360 helps drivers in Cambodia switch to an electric vehicle. A driver sees what they could save, asks for offers, compares real offers from dealers, and books the handover.
 
-**We are building the MVP on the `mvp` branch.** `main` still holds the old pitch showcase (also saved as the tag `showcase-v1`).
+**We are building the MVP on the `mvp` branch.** `main` is what runs on the live site, https://grab-ev360.vercel.app. The old pitch showcase is saved as the tag `showcase-v1`.
 
 | Read this | For |
 |---|---|
