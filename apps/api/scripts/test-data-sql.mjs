@@ -13,7 +13,7 @@ export function testDataSql() {
     return `insert into public.${table} (${cols.join(', ')}) values\n${rows}\non conflict (id) do nothing;\n`;
   };
   return `-- Invented test people for trying EV360 on a test link. Made by \`pnpm seed:sql\`: do not edit by hand.
--- Run with `pnpm db:test-data`. Run it again to start the test people from the beginning. It only removes rows of the test people.
+-- Run with: pnpm db:test-data. Run it again to start the test people from the beginning. It only removes rows of the test people.
 -- Never run it in the database real drivers and dealers use.
 do $test$ begin
 

@@ -1,7 +1,7 @@
 -- Invented test people for trying EV360 on a test link. Made by `pnpm seed:sql`: do not edit by hand.
--- Run it again to start the test people from the beginning. It only removes rows of the test people.
+-- Run with: pnpm db:test-data. Run it again to start the test people from the beginning. It only removes rows of the test people.
 -- Never run it in the database real drivers and dealers use.
-begin;
+do $test$ begin
 
 update public.drivers set stage = 'new', offer_id = null, handover_at = null where id like 'drv\_test\_%';
 delete from public.offers where driver_id like 'drv\_test\_%' or dealer_id like 'dlr\_test\_%';
@@ -25,4 +25,4 @@ insert into public.drivers (id, name, type, old_vehicle, old_year, earn_day, deb
   ('drv_test_2', 'Test Driver 2', '4W', 'Toyota Prius', 2012, 64, 0, 'new', null, null)
 on conflict (id) do nothing;
 
-commit;
+end $test$;
