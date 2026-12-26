@@ -1,6 +1,4 @@
--- EV360 MVP database. Run once, in a NEW Supabase project (SQL Editor, New query, Run).
--- It stops without changing anything if tables with these names already exist, for example in the old showcase database.
-begin;
+-- EV360 MVP database. Run with `pnpm db:push` (see README).
 
 create table public.vehicle_types (
   id text primary key check (id in ('2W', '3W', '4W')),
@@ -111,5 +109,3 @@ grant select, insert, update, delete on public.vehicle_types, public.dealers, pu
 
 revoke all on function public.ev360_accept_offer(text, text, numeric, numeric, numeric), public.ev360_schema_version() from public, anon, authenticated;
 grant execute on function public.ev360_accept_offer(text, text, numeric, numeric, numeric), public.ev360_schema_version() to service_role;
-
-commit;

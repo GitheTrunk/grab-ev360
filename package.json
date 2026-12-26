@@ -9,9 +9,13 @@
     "dev": "turbo run dev",
     "build": "turbo run build",
     "test": "turbo run test",
-    "seed:sql": "pnpm --filter ev360-api run seed:sql"
+    "seed:sql": "pnpm --filter ev360-api run seed:sql",
+    "db:link": "supabase link",
+    "db:push": "supabase db push --remote",
+    "db:test-data": "supabase db query --remote --file supabase/test-data.sql"
   },
   "devDependencies": {
+    "supabase": "3.8.0",
     "turbo": "^2.11.17"
   }
 }

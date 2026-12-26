@@ -61,7 +61,7 @@ export class SupabaseStore implements Store {
   async check() {
     const { data, error } = await this.sb.rpc('ev360_schema_version');
     if (error || data !== SCHEMA_VERSION) {
-      throw new Error(`This Supabase project is not set up for the EV360 MVP. Run supabase/migrations/ in a new project (see README). ${error?.message ?? `Found version ${data}`}`);
+      throw new Error(`This Supabase project is not set up for the EV360 MVP. Run pnpm db:push (see README). ${error?.message ?? `Found version ${data}`}`);
     }
   }
 

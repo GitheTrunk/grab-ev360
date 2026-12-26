@@ -39,11 +39,20 @@ API changes need a restart of `pnpm dev`. Web changes show right away.
 
 ## Use a real database
 
-Only needed for a deployed link, or to test against Supabase.
+Only needed for a deployed link, or to test against Supabase. To change the tables later, add a file with `pnpm exec supabase migration new <name>` and run `pnpm db:push` again. Do not edit tables by hand in the Supabase website.
 
-1. Create a **new** Supabase project. Never use the old showcase project: the API refuses to start on it.
-2. In its **SQL Editor**, run the file in `supabase/migrations/`.
-3. For a **test** link, also run `supabase/test-data.sql`. It adds the invented test people. Run it again to start them from the beginning. Leave it out of the database real people will use.
+1. Sign in and choose the Supabase project (once per computer):
+   ```bash
+   pnpm exec supabase login
+   pnpm db:link
+   ```
+2. See what would run, then run it. It asks before it changes anything:
+   ```bash
+   pnpm db:push --dry-run
+   pnpm db:push
+   ```
+   **The first migration permanently deletes the old showcase tables and their data** if the project has them. In an empty project it does nothing.
+3. For a **test** link only, run `pnpm db:test-data`. It adds the invented test people. Run it again to start them from the beginning. Never run it on the database real people use.
 4. Set `SUPABASE_URL` and `SUPABASE_SERVICE_ROLE_KEY` (the `sb_secret_...` key) for the API, in `apps/api/.env` or in its Vercel project. Never in `apps/web`, a commit or a chat.
 
 ## Check your work

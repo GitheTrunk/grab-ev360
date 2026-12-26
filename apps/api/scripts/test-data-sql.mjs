@@ -13,9 +13,9 @@ export function testDataSql() {
     return `insert into public.${table} (${cols.join(', ')}) values\n${rows}\non conflict (id) do nothing;\n`;
   };
   return `-- Invented test people for trying EV360 on a test link. Made by \`pnpm seed:sql\`: do not edit by hand.
--- Run it again to start the test people from the beginning. It only removes rows of the test people.
+-- Run with `pnpm db:test-data`. Run it again to start the test people from the beginning. It only removes rows of the test people.
 -- Never run it in the database real drivers and dealers use.
-begin;
+do $test$ begin
 
 update public.drivers set stage = 'new', offer_id = null, handover_at = null where id like 'drv\\_test\\_%';
 delete from public.offers where driver_id like 'drv\\_test\\_%' or dealer_id like 'dlr\\_test\\_%';
@@ -23,7 +23,7 @@ delete from public.requests where driver_id like 'drv\\_test\\_%';
 delete from public.events where text like 'Test D%';
 
 ${['vehicle_types', 'dealers', 'drivers'].map(insert).join('\n')}
-commit;
+end $test$;
 `;
 }
 

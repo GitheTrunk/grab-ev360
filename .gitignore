@@ -5,3 +5,5 @@ dist
 .vercel
 .DS_Store
 .turbo
+supabase/.temp
+supabase/.branches

@@ -64,7 +64,7 @@ A1 and A2 hold up the most other work, so give them an owner first. If time runs
 ## Waiting for the owner
 
 - [ ] Deadline, and who takes A, B and C
-- [ ] New Supabase project, separate from the showcase, set up as in the README (for A1)
+- [ ] Supabase project set up as in the README, with the showcase tables removed (for A1)
 - [ ] Real fuel, electricity and service costs per vehicle type (for C5)
 - [ ] Help contact number (for B4)
 - [ ] SMS provider, which costs money (for D2)
