@@ -27,7 +27,7 @@ A1 and A2 hold up the most other work, so give them an owner first. If time runs
 
 | Task | What | Needs | Done when | Owner | Status |
 |---|---|---|---|---|---|
-| **A1** | Real database. New Supabase project, tables as SQL migrations in `supabase/migrations/`, a Supabase `Store` | Owner creates the project | The journey tests pass on both stores. Two accepts at the same moment leave one accepted offer. The API refuses to start in production without its database settings. Tables are closed to the browser | | open |
+| **A1** | Real database. New Supabase project, tables as SQL migrations in `supabase/migrations/`, a Supabase `Store` | Owner creates the project | The journey tests pass on both stores. Two accepts at the same moment leave one accepted offer. The API refuses to start in production without its database settings. Tables are closed to the browser | | review |
 | **A2** | Sign-in and roles with Supabase Auth: drivers by phone code, dealers and staff by invitation. Routes move to `/v1` and use the signed-in user, not an id in the address | A1 | Tests show each role is refused what is not theirs. `?as=` is gone | | open |
 | **A3** | Driver details: create and edit name, vehicle, km a day, fuel spend, earnings, loans. Savings use what the driver entered | API.md | Savings and safe limit follow the entered numbers. Details lock while a request is open | | open |
 | **A4** | Finish the handover: dealer confirms, suggests another time, or completes. Either side cancels with a reason. Dealer withdraws an offer | API.md | Each step has a test, including the steps that must be refused. After cancelling, the driver can ask again | | open |
@@ -64,7 +64,7 @@ A1 and A2 hold up the most other work, so give them an owner first. If time runs
 ## Waiting for the owner
 
 - [ ] Deadline, and who takes A, B and C
-- [ ] New Supabase project, separate from the showcase (for A1)
+- [ ] New Supabase project, separate from the showcase, set up as in the README (for A1)
 - [ ] Real fuel, electricity and service costs per vehicle type (for C5)
 - [ ] Help contact number (for B4)
 - [ ] SMS provider, which costs money (for D2)

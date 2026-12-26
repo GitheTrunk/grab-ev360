@@ -31,11 +31,20 @@ The API runs on http://localhost:3000. Open the web app:
 | Dealer | http://localhost:5173/dealer |
 | Staff | http://localhost:5173/staff |
 
-There is no sign-in yet. To be someone else, add `?as=`, for example `/driver?as=drv_test_2` or `/dealer?as=dlr_test_b`. The people and prices are invented test data (`apps/api/src/dev-data.ts`). It lives in memory, so restarting the API resets it.
+There is no sign-in yet. To be someone else, add `?as=`, for example `/driver?as=drv_test_2` or `/dealer?as=dlr_test_b`. The people and prices are invented test data (`apps/api/src/dev-data.ts`). Without database settings it lives in memory, so restarting the API resets it.
 
 **Try the journey:** ask for offers as the driver, send one as the dealer, accept it as the driver, propose a handover time, then look at the staff page.
 
 API changes need a restart of `pnpm dev`. Web changes show right away.
+
+## Use a real database
+
+Only needed for a deployed link, or to test against Supabase.
+
+1. Create a **new** Supabase project. Never use the old showcase project: the API refuses to start on it.
+2. In its **SQL Editor**, run the file in `supabase/migrations/`.
+3. For a **test** link, also run `supabase/test-data.sql`. It adds the invented test people. Run it again to start them from the beginning. Leave it out of the database real people will use.
+4. Set `SUPABASE_URL` and `SUPABASE_SERVICE_ROLE_KEY` (the `sb_secret_...` key) for the API, in `apps/api/.env` or in its Vercel project. Never in `apps/web`, a commit or a chat.
 
 ## Check your work
 
@@ -44,13 +53,14 @@ pnpm build
 pnpm test
 ```
 
-`pnpm test` runs the API journey tests and checks that every text in the web app has a Khmer translation. GitHub runs the same checks on every pull request.
+`pnpm test` runs the API journey tests, in memory and on the real SQL in a small local Postgres, and checks that every text in the web app has a Khmer translation. GitHub runs the same checks on every pull request.
 
 ## What is in the repository
 
 ```
 apps/api    NestJS API: rules, data, permissions
 apps/web    React + Vite + Tailwind: driver, dealer and staff pages
+supabase    Database tables (migrations) and test people
 docs        Tasks, API agreement, design
 ```
 
@@ -58,16 +68,17 @@ pnpm installs everything together, and Turborepo runs both apps and skips work t
 
 ## State of the MVP
 
-| Works today, with test data | Not built yet |
+| Works today | Not built yet |
 |---|---|
 | Savings estimate | Sign-in and permissions |
-| Asking for offers | Real database |
-| Dealers sending and changing offers | Drivers entering their own details |
+| Asking for offers | Drivers entering their own details |
+| Dealers sending and changing offers | Cancelling, withdrawing an offer |
 | 30% safe limit, accepting one offer | Dealer confirming and completing the handover |
-| Proposing a handover time | Cancelling, withdrawing an offer |
-| Staff overview | Staff inviting dealers and editing costs |
+| Proposing a handover time | Staff inviting dealers and editing costs |
+| Staff overview | |
+| Real database | |
 
-**Do not put real people's data in it yet:** without sign-in, anyone can act as anyone. The API refuses to start in production until task A1 is done.
+**Do not put real people's data in it yet:** without sign-in, anyone can act as anyone. The API refuses to start in production without its database settings.
 
 ## Working together
 
