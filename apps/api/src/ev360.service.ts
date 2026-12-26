@@ -69,11 +69,17 @@ export class Ev360Service {
 
   async requestOffers(driverId: string) {
     const d = await this.driver(driverId);
-    if (d.stage !== 'new') throw new BadRequestException('You have already asked for offers');
-    await this.store.insert('requests', {
-      id: id('req'), driver_id: d.id, vehicle: d.old_vehicle, year: d.old_year, type: d.type, status: 'open', created_at: now(),
-    });
-    await this.store.update('drivers', d.id, { stage: 'requested' });
+    // Moving on from 'new' works only once, so a double tap cannot make two requests.
+    const moved = await this.store.update('drivers', d.id, { stage: 'requested' }, { stage: 'new' });
+    if (!moved) throw new BadRequestException('You have already asked for offers');
+    try {
+      await this.store.insert('requests', {
+        id: id('req'), driver_id: d.id, vehicle: d.old_vehicle, year: d.old_year, type: d.type, status: 'open', created_at: now(),
+      });
+    } catch (e) {
+      await this.store.update('drivers', d.id, { stage: 'new' }, { stage: 'requested' });
+      throw e;
+    }
     await this.log('driver', `${d.name} asked for offers`);
     return this.driverView(driverId);
   }
@@ -81,16 +87,13 @@ export class Ev360Service {
   async acceptOffer(driverId: string, offerId: string) {
     const d = await this.driver(driverId);
     if (d.offer_id) throw new BadRequestException('You have already accepted an offer');
-    const offers = (await this.store.all('offers')).filter((o) => o.driver_id === d.id);
-    const chosen = offers.find((x) => x.id === offerId);
+    const chosen = (await this.store.all('offers')).find((o) => o.id === offerId && o.driver_id === d.id);
     if (!chosen) throw new NotFoundException('Offer not found');
     if (!isAffordable(chosen, d)) throw new BadRequestException('This offer is above the 30% safe limit');
-    for (const o of offers) {
-      await this.store.update('offers', o.id, { status: o.id === chosen.id ? 'accepted' : 'declined' });
-    }
-    await this.store.update('drivers', d.id, { stage: 'accepted', offer_id: chosen.id });
-    const request = (await this.store.all('requests')).find((r) => r.driver_id === d.id && r.status === 'open');
-    if (request) await this.store.update('requests', request.id, { status: 'closed' });
+    const result = await this.store.accept(chosen);
+    if (result === 'taken') throw new BadRequestException('You have already accepted an offer');
+    if (result === 'changed') throw new BadRequestException('The dealer just changed this offer. Check it again');
+    if (result === 'missing') throw new NotFoundException('Offer not found');
     const dealer = await this.dealer(chosen.dealer_id);
     await this.log('driver', `${d.name} accepted the offer from ${dealer.name}`);
     return this.driverView(driverId);
@@ -158,7 +161,8 @@ export class Ev360Service {
     };
     const earlier = (await this.store.all('offers')).find((o) => o.dealer_id === dealer.id && o.driver_id === request.driver_id);
     if (earlier) {
-      await this.store.update('offers', earlier.id, terms);
+      const changed = await this.store.update('offers', earlier.id, terms, { status: 'sent' });
+      if (!changed) throw new BadRequestException('This request is closed');
     } else {
       const offer: Offer = { id: id('off'), driver_id: request.driver_id, dealer_id: dealer.id, type: request.type, ...terms, status: 'sent', created_at: now() };
       await this.store.insert('offers', offer);
@@ -194,7 +198,7 @@ export class Ev360Service {
         handovers: rows.filter((r) => r.stage === 'handover').length,
       },
       requests: rows,
-      events: events.reverse().slice(0, 20),
+      events: events.sort(newestFirst).slice(0, 20),
     };
   }
 }

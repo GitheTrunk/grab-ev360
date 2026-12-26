@@ -20,7 +20,8 @@ Run from the main folder. Use pnpm, never npm or yarn.
 | Routes only, no logic | `apps/api/src/controllers.ts` |
 | Data access, behind the `Store` interface | `apps/api/src/store.ts` |
 | Data shapes | `apps/api/src/types.ts` |
-| Test people and prices, local only | `apps/api/src/dev-data.ts` |
+| Database tables | `supabase/migrations/`: add a new file, never change one that has been run |
+| Test people and prices, never for real users | `apps/api/src/dev-data.ts`, then `pnpm seed:sql` to update `supabase/test-data.sql` |
 | API tests | `apps/api/test/` |
 | API client and response shapes | `apps/web/src/api.ts` |
 | Pages | `apps/web/src/driver/`, `dealer/`, `staff/` |
@@ -32,7 +33,7 @@ Run from the main folder. Use pnpm, never npm or yarn.
 1. **The API decides.** It enforces the 30% limit, who may do what and which step comes next. The web app may show these but is never the only check.
 2. **Privacy.** A dealer must not receive a driver's name, phone number, earnings or driver id before that driver accepts their offer. A test guards this: extend it, never weaken it.
 3. **One accepted offer per driver.** This must stay true when two requests arrive at the same moment.
-4. **No invented data outside `dev-data.ts` and tests.** No made-up totals, ratings or offers. Mark estimates as estimates.
+4. **No invented data outside `dev-data.ts`, the `test-data.sql` made from it, and tests.** No made-up totals, ratings or offers. Mark estimates as estimates.
 5. **Every visible text goes through `t('English text')`** with a Khmer line in `i18n.km.ts`. Say in the pull request which Khmer lines are new, so a native speaker can check them.
 6. **Phone first** for driver pages: check them at 375 px wide.
 7. **Secrets** go only in `.env` or the host's settings. Never in code, `.env.example`, a commit or a chat. The Supabase secret key must never reach `apps/web`.

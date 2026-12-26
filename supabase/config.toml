@@ -1,0 +1,6 @@
+project_id = "ev360"
+
+# Invented test people. Only added when asked for: pnpm db:push --include-seed
+[db.seed]
+enabled = true
+sql_paths = ["./test-data.sql"]
