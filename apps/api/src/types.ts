@@ -56,6 +56,14 @@ export interface Dealer {
   types: VType[];
 }
 
+/** How a dealer signs in. Staff make the password, see it once, and only its hash is kept. */
+export interface DealerAccess {
+  id: string; // the dealer's id
+  hash: string;
+  active: boolean;
+  changed_at: string; // sessions from before this moment no longer work
+}
+
 /** new: no request yet. requested: waiting for or comparing offers. accepted: chose one. handover: proposed a time. completed: has the EV. */
 export type DriverStage = 'new' | 'requested' | 'accepted' | 'handover' | 'completed';
 
@@ -154,6 +162,7 @@ export interface Db {
   energy_prices: EnergyPrice[];
   products: RepaymentProduct[];
   comparisons: Comparison[];
+  dealer_access: DealerAccess[];
 }
 
 export type Table = keyof Db;

@@ -1,11 +1,8 @@
 import { session } from './host/bridge';
+import { work, type WorkRole } from './work';
 
 // Client for the EV360 API. The response shapes mirror apps/api/src/ev360.service.ts.
 export const API = (import.meta.env.VITE_API_URL as string | undefined)?.replace(/\/$/, '') || '/api';
-
-// Temporary: until dealers sign in (task A2), the page says who you are.
-// Open /dealer?as=dlr_test_b, or /app?as=drv_test_4 in the stand-in driver app, to be someone else.
-export const actingAs = (fallback: string) => new URLSearchParams(window.location.search).get('as') ?? fallback;
 
 export type VType = '2W' | '3W' | '4W';
 export type Stage = 'new' | 'requested' | 'accepted' | 'handover' | 'completed';
@@ -49,6 +46,7 @@ export interface StaffView {
   requests: { id: string; created_at: string; driver: string; type: VType; vehicle: string; year: number; ev: string | null; save_month: number | null; stage: Stage; offers: number; dealer: string | null; handover_at: string | null }[];
   events: { id: string; created_at: string; actor: string; text: string }[];
   products: Product[]; evs: Ev[];
+  dealers: { id: string; name: string; area: string; types: VType[]; access: 'none' | 'on' | 'blocked' }[];
 }
 
 /** What the driver app knows on its own, before EV360 is opened. */
@@ -59,7 +57,7 @@ export interface HostHome {
   ev360: { stage: Stage; offers: number; handover_at: string | null; handover_ok: boolean };
 }
 
-/** The driver has to come in through the driver app (again). */
+/** The session is missing or over: come in again through the driver app, or sign in. */
 export class NoSession extends Error {}
 
 async function call<T>(path: string, init?: RequestInit): Promise<T> {
@@ -72,9 +70,17 @@ async function call<T>(path: string, init?: RequestInit): Promise<T> {
   if (!res.ok) throw new Error(body?.message ?? `Request failed (${res.status})`);
   return body as T;
 }
-const send = (method: string) => <T,>(path: string, data?: unknown) => call<T>(path, { method, body: JSON.stringify(data ?? {}) });
-const post = send('POST');
-const patch = send('PATCH');
+const post = <T,>(path: string, data?: unknown) => call<T>(path, { method: 'POST', body: JSON.stringify(data ?? {}) });
+
+/** Requests of a signed-in dealer or staff member. When the session is over, the sign-in form comes back. */
+async function as<T>(role: WorkRole, path: string, method = 'GET', data?: unknown): Promise<T> {
+  try {
+    return await call<T>(path, { method, headers: { authorization: `Bearer ${work.token(role) ?? ''}` }, ...(method === 'GET' ? {} : { body: JSON.stringify(data ?? {}) }) });
+  } catch (e) {
+    if (e instanceof NoSession) work.set(role, null);
+    throw e;
+  }
+}
 
 /** Requests of the signed-in driver. With data it is a POST. */
 const asDriver = (data?: unknown): RequestInit => ({
@@ -94,15 +100,19 @@ export const api = {
   acceptOffer: (offerId: string) => call<DriverView>(`/driver/offers/${offerId}/accept`, asDriver({})),
   proposeHandover: (at: string) => call<DriverView>('/driver/handover', asDriver({ at })),
 
-  dealer: (id: string) => call<DealerView>(`/dealers/${id}`),
-  sendOffer: (id: string, data: { requestId: string; price: number; tradeinValue: number; months: number }) => post<DealerView>(`/dealers/${id}/offers`, data),
-  confirmHandover: (id: string, requestId: string, at: string) => post<DealerView>(`/dealers/${id}/requests/${requestId}/confirm`, { at }),
-  completeHandover: (id: string, requestId: string) => post<DealerView>(`/dealers/${id}/requests/${requestId}/complete`),
+  signIn: (data: { role: WorkRole; code: string; password: string }) => post<{ token: string }>('/session/sign-in', data),
 
-  staff: () => call<StaffView>('/staff'),
-  addProduct: (data: Omit<Product, 'id'>) => post<StaffView>('/staff/products', data),
-  editProduct: (id: string, data: Partial<Omit<Product, 'id'>>) => patch<StaffView>(`/staff/products/${id}`, data),
-  editEv: (id: string, data: { stock?: number; price?: number }) => patch<StaffView>(`/staff/evs/${id}`, data),
+  dealer: () => as<DealerView>('dealer', '/dealer'),
+  sendOffer: (data: { requestId: string; price: number; tradeinValue: number; months: number }) => as<DealerView>('dealer', '/dealer/offers', 'POST', data),
+  confirmHandover: (requestId: string, at: string) => as<DealerView>('dealer', `/dealer/requests/${requestId}/confirm`, 'POST', { at }),
+  completeHandover: (requestId: string) => as<DealerView>('dealer', `/dealer/requests/${requestId}/complete`, 'POST'),
+
+  staff: () => as<StaffView>('staff', '/staff'),
+  addProduct: (data: Omit<Product, 'id'>) => as<StaffView>('staff', '/staff/products', 'POST', data),
+  editProduct: (id: string, data: Partial<Omit<Product, 'id'>>) => as<StaffView>('staff', `/staff/products/${id}`, 'PATCH', data),
+  editEv: (id: string, data: { stock?: number; price?: number }) => as<StaffView>('staff', `/staff/evs/${id}`, 'PATCH', data),
+  newDealerPassword: (id: string) => as<{ code: string; password: string; staff: StaffView }>('staff', `/staff/dealers/${id}/password`, 'POST'),
+  blockDealer: (id: string) => as<StaffView>('staff', `/staff/dealers/${id}/block`, 'POST'),
 };
 
 const WORK_DAYS = 26;

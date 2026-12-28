@@ -1,6 +1,8 @@
-import { BadRequestException, Inject, Injectable, NotFoundException } from '@nestjs/common';
+import { BadRequestException, Inject, Injectable, NotFoundException, UnauthorizedException } from '@nestjs/common';
 import { randomUUID } from 'node:crypto';
 import { balance, bestPlan, cashDown, dailyPayment, isAffordable, monthlyPayment, monthsToAfford, SAFE_PCT, safeLimit, totalFee, tradeinByYear, WORK_DAYS_PER_MONTH } from './rules.js';
+import { checkPassword, GuessGuard, hashPassword, LOCAL_PASSWORD, makePassword, production, sameText, staffPassword, staffVersion } from './passwords.js';
+import { sessionFrom, signedIn } from './session.js';
 import { STORE, type Store } from './store.js';
 import type { Driver, Ev, EventRow, Offer, RepaymentProduct, VType } from './types.js';
 
@@ -29,6 +31,8 @@ const cost = (o: Offer) => ({ daily: dailyPayment(o), monthly: monthlyPayment(o)
 
 @Injectable()
 export class Ev360Service {
+  private readonly guesses = new GuessGuard();
+
   constructor(@Inject(STORE) private readonly store: Store) {}
 
   private async log(actor: EventRow['actor'], text: string) {
@@ -45,6 +49,71 @@ export class Ev360Service {
     const d = (await this.store.all('dealers')).find((x) => x.id === dealerId);
     if (!d) throw new NotFoundException('Dealer not found');
     return d;
+  }
+
+  // ---------- Sign-in for dealers and staff ----------
+
+  private async access(dealerId: string) {
+    return (await this.store.all('dealer_access')).find((x) => x.id === dealerId);
+  }
+
+  async signIn(body: { role?: unknown; code?: unknown; password?: unknown }) {
+    const password = typeof body.password === 'string' ? body.password.trim().slice(0, 200) : '';
+    const code = typeof body.code === 'string' ? body.code.trim().toLowerCase().slice(0, 100) : '';
+    const who = body.role === 'staff' ? 'staff' : `dealer:${code}`;
+    this.guesses.check(who);
+    const session = body.role === 'staff' ? this.staffSignIn(password) : await this.dealerSignIn(code, password);
+    if (session) return session;
+    this.guesses.count(who);
+    // The same answer for a wrong code and a wrong password, so nobody can find out which dealers exist.
+    throw new UnauthorizedException('Wrong code or password');
+  }
+
+  private staffSignIn(password: string) {
+    const right = staffPassword();
+    return right && sameText(password, right) ? signedIn('staff', 'staff', staffVersion(right)) : null;
+  }
+
+  private async dealerSignIn(code: string, password: string) {
+    const access = await this.access(code);
+    if (access) return access.active && (await checkPassword(password, access.hash)) ? signedIn('dealer', code, access.changed_at) : null;
+    const known = (await this.store.all('dealers')).some((d) => d.id === code);
+    if (!production() && known && sameText(password, LOCAL_PASSWORD)) return signedIn('dealer', code, 'local');
+    await hashPassword(password); // take as long as a real check
+    return null;
+  }
+
+  /** Which dealer this is. A new password, or switching the dealer off, ends the earlier sessions. */
+  async dealerFrom(authorization?: string) {
+    const { who, v } = sessionFrom('dealer', authorization);
+    const access = await this.access(who);
+    const good = access ? access.active && new Date(access.changed_at).getTime() === new Date(v).getTime() : !production() && v === 'local';
+    if (!good) throw new UnauthorizedException('Sign in first');
+    return who;
+  }
+
+  assertStaff(authorization?: string) {
+    const right = staffPassword();
+    if (!right || sessionFrom('staff', authorization).v !== staffVersion(right)) throw new UnauthorizedException('Sign in first');
+  }
+
+  /** Makes a new password. This answer is the only time anyone can read it. */
+  async newDealerPassword(dealerId: string) {
+    const dealer = await this.dealer(dealerId);
+    const password = makePassword();
+    const row = { hash: await hashPassword(password), active: true, changed_at: now() };
+    if (!(await this.store.update('dealer_access', dealer.id, row))) await this.store.insert('dealer_access', { id: dealer.id, ...row });
+    await this.log('staff', `New password made for ${dealer.name}`);
+    return { code: dealer.id, password, staff: await this.staffView() };
+  }
+
+  async blockDealer(dealerId: string) {
+    const dealer = await this.dealer(dealerId);
+    const row = { active: false, changed_at: now() };
+    // Without a password yet, a blocked row still keeps the local password from working.
+    if (!(await this.store.update('dealer_access', dealer.id, row))) await this.store.insert('dealer_access', { id: dealer.id, hash: '', ...row });
+    await this.log('staff', `${dealer.name} can no longer sign in`);
+    return this.staffView();
   }
 
   // ---------- Stand-in driver app ----------
@@ -367,7 +436,7 @@ export class Ev360Service {
   }
 
   async staffView() {
-    const [drivers, dealers, requests, offers, events, evs, products, comparisons] = await Promise.all([
+    const [drivers, dealers, requests, offers, events, evs, products, comparisons, access] = await Promise.all([
       this.store.all('drivers'),
       this.store.all('dealers'),
       this.store.all('requests'),
@@ -376,6 +445,7 @@ export class Ev360Service {
       this.store.all('evs'),
       this.store.all('products'),
       this.store.all('comparisons'),
+      this.store.all('dealer_access'),
     ]);
     const rows = requests.sort(newestFirst).map((r) => {
       const d = drivers.find((x) => x.id === r.driver_id)!;
@@ -394,6 +464,10 @@ export class Ev360Service {
         accepted: rows.filter((r) => ['accepted', 'handover', 'completed'].includes(r.stage)).length,
         completed: rows.filter((r) => r.stage === 'completed').length,
       },
+      dealers: dealers.map((d) => {
+        const a = access.find((x) => x.id === d.id);
+        return { id: d.id, name: d.name, area: d.area, types: d.types, access: a ? (a.active ? 'on' : 'blocked') : 'none' };
+      }),
       products: products.sort((a, b) => a.created_at.localeCompare(b.created_at)),
       evs: evs.sort((a, b) => a.type.localeCompare(b.type) || a.price - b.price),
       requests: rows,

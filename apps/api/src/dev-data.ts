@@ -87,6 +87,7 @@ export const devData = (): Db => {
     { id: 'prd_test_low_fee', name: 'Test Low-fee plan', types: ['3W'], terms: [12, 24, 36], min_down_pct: 20, fee_pct: 9, min_earn_month: 600, min_months_driving: 12, share_pct: 30, active: false, created_at: '2026-12-27T00:01:00.000Z' },
   ],
   comparisons: [],
+  dealer_access: [],
   requests: [],
   offers: [],
   events: [],

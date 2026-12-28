@@ -2,8 +2,7 @@ import { Body, Controller, ForbiddenException, Get, Headers, HttpCode, Inject, N
 import { Ev360Service } from './ev360.service.js';
 import { demoHost, driverFrom, issueCode, redeem, SCOPES } from './session.js';
 
-// NOT SAFE FOR REAL USERS YET: dealer ids come from the address and the staff routes are open.
-// Task A2 (sign-in for dealers and staff) closes them. Drivers already have a session.
+// Every route except health, sign-in and the stand-in driver app starts by checking who is asking.
 //
 // Every route uses @Inject(Ev360Service) explicitly, so dependency injection works
 // even when a bundler drops TypeScript decorator metadata.
@@ -51,10 +50,19 @@ export class HostController {
 
 @Controller('session')
 export class SessionController {
+  constructor(@Inject(Ev360Service) private readonly svc: Ev360Service) {}
+
   @Post()
   @HttpCode(200)
   start(@Body() body: { code?: unknown }) {
     return redeem(body?.code);
+  }
+
+  /** Dealers and staff. */
+  @Post('sign-in')
+  @HttpCode(200)
+  signIn(@Body() body: { role?: unknown; code?: unknown; password?: unknown }) {
+    return this.svc.signIn(body ?? {});
   }
 }
 
@@ -93,31 +101,32 @@ export class DriverController {
   }
 }
 
-@Controller('dealers/:id')
+/** The dealer is always the one signed in, never an id from the address. */
+@Controller('dealer')
 export class DealerController {
   constructor(@Inject(Ev360Service) private readonly svc: Ev360Service) {}
 
   @Get()
-  view(@Param('id') id: string) {
-    return this.svc.dealerView(id);
+  async view(@Headers('authorization') auth: string) {
+    return this.svc.dealerView(await this.svc.dealerFrom(auth));
   }
 
   @Post('offers')
   @HttpCode(200)
-  offer(@Param('id') id: string, @Body() body: Record<string, unknown>) {
-    return this.svc.sendOffer(id, body ?? {});
+  async offer(@Headers('authorization') auth: string, @Body() body: Record<string, unknown>) {
+    return this.svc.sendOffer(await this.svc.dealerFrom(auth), body ?? {});
   }
 
   @Post('requests/:requestId/confirm')
   @HttpCode(200)
-  confirm(@Param('id') id: string, @Param('requestId') requestId: string, @Body() body: { at?: unknown }) {
-    return this.svc.confirmHandover(id, requestId, body?.at);
+  async confirm(@Headers('authorization') auth: string, @Param('requestId') requestId: string, @Body() body: { at?: unknown }) {
+    return this.svc.confirmHandover(await this.svc.dealerFrom(auth), requestId, body?.at);
   }
 
   @Post('requests/:requestId/complete')
   @HttpCode(200)
-  complete(@Param('id') id: string, @Param('requestId') requestId: string) {
-    return this.svc.completeHandover(id, requestId);
+  async complete(@Headers('authorization') auth: string, @Param('requestId') requestId: string) {
+    return this.svc.completeHandover(await this.svc.dealerFrom(auth), requestId);
   }
 }
 
@@ -126,23 +135,41 @@ export class StaffController {
   constructor(@Inject(Ev360Service) private readonly svc: Ev360Service) {}
 
   @Get()
-  view() {
+  view(@Headers('authorization') auth: string) {
+    this.svc.assertStaff(auth);
     return this.svc.staffView();
   }
 
   @Post('products')
   @HttpCode(200)
-  addProduct(@Body() body: Record<string, unknown>) {
+  addProduct(@Headers('authorization') auth: string, @Body() body: Record<string, unknown>) {
+    this.svc.assertStaff(auth);
     return this.svc.addProduct(body ?? {});
   }
 
   @Patch('products/:id')
-  editProduct(@Param('id') id: string, @Body() body: Record<string, unknown>) {
+  editProduct(@Headers('authorization') auth: string, @Param('id') id: string, @Body() body: Record<string, unknown>) {
+    this.svc.assertStaff(auth);
     return this.svc.editProduct(id, body ?? {});
   }
 
   @Patch('evs/:id')
-  editEv(@Param('id') id: string, @Body() body: Record<string, unknown>) {
+  editEv(@Headers('authorization') auth: string, @Param('id') id: string, @Body() body: Record<string, unknown>) {
+    this.svc.assertStaff(auth);
     return this.svc.editEv(id, body ?? {});
+  }
+
+  @Post('dealers/:id/password')
+  @HttpCode(200)
+  password(@Headers('authorization') auth: string, @Param('id') id: string) {
+    this.svc.assertStaff(auth);
+    return this.svc.newDealerPassword(id);
+  }
+
+  @Post('dealers/:id/block')
+  @HttpCode(200)
+  block(@Headers('authorization') auth: string, @Param('id') id: string) {
+    this.svc.assertStaff(auth);
+    return this.svc.blockDealer(id);
   }
 }

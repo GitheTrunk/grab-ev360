@@ -6,7 +6,7 @@ JSON in and out. Errors look like `{ "statusCode": 400, "message": "This offer i
 
 ## Works today
 
-Driver routes need `Authorization: Bearer <token>` from `POST /session`; without it they answer 401. How a driver gets there: [DRIVER_APP.md](DRIVER_APP.md). Dealer ids in the address and the open staff routes are temporary, until dealers and staff sign in (task A2).
+Driver routes need `Authorization: Bearer <token>` from `POST /session`; without it they answer 401. How a driver gets there: [DRIVER_APP.md](DRIVER_APP.md). Dealer and staff routes need the token from `POST /session/sign-in` in the same header. A session of one role never works for another.
 
 | Method and route | Body | Returns |
 |---|---|---|
@@ -19,14 +19,17 @@ Driver routes need `Authorization: Bearer <token>` from `POST /session`; without
 | `POST /driver/request` | `{ evId }` | DriverView |
 | `POST /driver/offers/:offerId/accept` | | DriverView |
 | `POST /driver/handover` | `{ at }` | DriverView |
-| `GET /dealers/:id` | | DealerView |
-| `POST /dealers/:id/offers` | `{ requestId, price, tradeinValue, months }` | DealerView. A second offer replaces the first. `months` must be one of the request's `terms` |
-| `POST /dealers/:id/requests/:requestId/confirm` | `{ at }`, the time the dealer saw | DealerView |
-| `POST /dealers/:id/requests/:requestId/complete` | | DealerView. Takes one EV out of stock |
+| `POST /session/sign-in` | `{ role: "dealer" \| "staff", code?, password }` | `{ token }`, valid for 8 hours. 401 when wrong, 429 after 5 wrong tries in a minute |
+| `GET /dealer` | | DealerView |
+| `POST /dealer/offers` | `{ requestId, price, tradeinValue, months }` | DealerView. A second offer replaces the first. `months` must be one of the request's `terms` |
+| `POST /dealer/requests/:requestId/confirm` | `{ at }`, the time the dealer saw | DealerView |
+| `POST /dealer/requests/:requestId/complete` | | DealerView. Takes one EV out of stock |
 | `GET /staff` | | StaffView |
 | `POST /staff/products` | all fields of a product | StaffView |
 | `PATCH /staff/products/:id` | any fields of a product, such as `{ active }` | StaffView |
 | `PATCH /staff/evs/:id` | `{ stock?, price? }` | StaffView |
+| `POST /staff/dealers/:id/password` | | `{ code, password, staff }`. The only time the password can be read. Ends that dealer's sessions |
+| `POST /staff/dealers/:id/block` | | StaffView. Ends that dealer's sessions |
 
 The exact fields of each view are in `apps/web/src/api.ts`.
 

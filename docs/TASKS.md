@@ -29,7 +29,7 @@ A1 and A2 hold up the most other work, so give them an owner first. If time runs
 | Task | What | Needs | Done when | Owner | Status |
 |---|---|---|---|---|---|
 | **A1** | Real database. New Supabase project, tables as SQL migrations in `supabase/migrations/`, a Supabase `Store` | Owner creates the project | The journey tests pass on both stores. Two accepts at the same moment leave one accepted offer. The API refuses to start in production without its database settings. Tables are closed to the browser | | review |
-| **A2** | Sign-in and roles with Supabase Auth: drivers by phone code, dealers and staff by invitation. Routes move to `/v1` and use the signed-in user, not an id in the address | A1 | Tests show each role is refused what is not theirs. `?as=` is gone | | open |
+| **A2** | Sign-in and roles with Supabase Auth: drivers by phone code, dealers and staff by invitation. Routes move to `/v1` and use the signed-in user, not an id in the address | A1 | Tests show each role is refused what is not theirs. `?as=` is gone | | part done: own passwords instead of Supabase Auth |
 | **A3** | Driver details: create and edit name, vehicle, km a day, fuel spend, earnings, loans. Savings use what the driver entered | API.md | Savings and safe limit follow the entered numbers. Details lock while a request is open | | open |
 | **A4** | Finish the handover: dealer confirms, suggests another time, or completes. Either side cancels with a reason. Dealer withdraws an offer | API.md | Each step has a test, including the steps that must be refused. After cancelling, the driver can ask again | | part done: confirm and complete |
 | **A5** | Staff actions: invite a dealer, switch a dealer off, edit reference costs | A2 | A switched-off dealer sees no requests and cannot send offers | | open |
@@ -50,7 +50,7 @@ A1 and A2 hold up the most other work, so give them an owner first. If time runs
 |---|---|---|---|---|---|
 | **C1** | Offer form: dealer enters the EV model. Withdraw an offer | A4 or API.md | A dealer can send, change and withdraw an offer | | open |
 | **C2** | Dealer handover: driver's contact, confirm, suggest another time, complete, cancel | A4 or API.md | Contact details show only after the offer is accepted | | part done: confirm and complete |
-| **C3** | Sign-in for dealers and staff | A2 | An invited person can set a password and sign in. Nobody else can | | open |
+| **C3** | Sign-in for dealers and staff | A2 | An invited person can set a password and sign in. Nobody else can | | part done: own passwords instead of Supabase Auth |
 | **C4** | Staff page: filter requests, open one, see what is stuck | A2 | Staff can find any request that has waited more than 2 days | | open |
 | **C5** | Reference costs page, with real fuel, electricity and service costs | A5, owner gives the figures | No placeholder costs are left | | open |
 | **C6** | *Can wait:* split driver pages from dealer and staff pages into two web apps | B and C done | Both build and deploy on their own | | open |

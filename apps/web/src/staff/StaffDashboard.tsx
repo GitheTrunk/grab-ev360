@@ -2,6 +2,7 @@ import { api, dateTime, money, type Stage } from '../api';
 import { useLive } from '../hooks';
 import { useT } from '../i18n';
 import { Card, ErrorNote, Tag } from '../ui';
+import { Dealers } from './Dealers';
 import { Products, Stock } from './Products';
 
 const STAGE: Record<Stage, [string, 'grey' | 'sun' | 'blue' | 'green']> = {
@@ -32,6 +33,7 @@ export default function StaffDashboard() {
       </div>
       <Products products={v.products} onDone={live.setData} />
       <Stock evs={v.evs} onDone={live.setData} />
+      <Dealers dealers={v.dealers} onDone={live.setData} />
       <Card className="overflow-x-auto">
         <b>{t('Requests')}</b>
         <table className="w-full text-left text-sm">

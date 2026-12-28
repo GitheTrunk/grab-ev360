@@ -208,6 +208,29 @@ for (const [kind, newStore] of Object.entries(stores)) {
     await assert.rejects(svc.requestOffers('drv_test_3', EV), /No repayment plan/);
   });
 
+  test(`${kind}: a dealer signs in with the password staff made, until it changes or is blocked`, async () => {
+    const svc = await setup();
+    const as = async (password, code = DEALER) => `Bearer ${(await svc.signIn({ role: 'dealer', code, password })).token}`;
+    const first = await svc.newDealerPassword(DEALER);
+    assert.ok(!JSON.stringify(first.staff).includes(first.password), 'shown once, never in the staff page');
+    assert.equal(first.staff.dealers.find((d) => d.id === DEALER).access, 'on');
+    await assert.rejects(as('demo'), /Wrong code or password/, 'the local password stops working');
+    const session = await as(` ${first.password} `);
+    assert.equal(await svc.dealerFrom(session), DEALER);
+
+    const second = await svc.newDealerPassword(DEALER);
+    await assert.rejects(svc.dealerFrom(session), /Sign in/, 'a new password ends old sessions');
+    await assert.rejects(as(first.password), /Wrong/);
+    const again = await as(second.password);
+    await svc.blockDealer(DEALER);
+    await assert.rejects(svc.dealerFrom(again), /Sign in/);
+    await assert.rejects(as(second.password), /Wrong/);
+
+    await svc.blockDealer(OTHER); // never had a password
+    await assert.rejects(as('demo', OTHER), /Wrong/);
+    await assert.rejects(as('', OTHER), /Wrong/);
+  });
+
   test(`${kind}: loans paid elsewhere lower the safe limit, until dealers are asked`, async () => {
     const svc = await setup();
     const before = await svc.driverView('drv_test_3');
@@ -271,7 +294,7 @@ for (const [kind, newStore] of Object.entries(stores)) {
   });
 }
 
-const ENV = ['NODE_ENV', 'SUPABASE_URL', 'SUPABASE_SERVICE_ROLE_KEY'];
+const ENV = ['NODE_ENV', 'SUPABASE_URL', 'SUPABASE_SERVICE_ROLE_KEY', 'SESSION_SECRET', 'STAFF_PASSWORD'];
 async function withEnv(values, run) {
   const before = { ...process.env };
   const apply = (from) => {
@@ -287,6 +310,40 @@ async function withEnv(values, run) {
     apply(before);
   }
 }
+
+test('sign-in: roles do not mix, and guessing is slowed down', async () => {
+  const svc = new Ev360Service(new MemoryStore());
+  const staff = `Bearer ${(await svc.signIn({ role: 'staff', password: 'demo' })).token}`;
+  const dealer = `Bearer ${(await svc.signIn({ role: 'dealer', code: 'DLR_test_b ', password: 'demo' })).token}`;
+  const driver = `Bearer ${redeem(issueCode(DRIVER)).token}`;
+  svc.assertStaff(staff);
+  assert.equal(await svc.dealerFrom(dealer), OTHER);
+  for (const bad of [dealer, driver, undefined]) assert.throws(() => svc.assertStaff(bad), /Sign in/);
+  for (const bad of [staff, driver, undefined]) await assert.rejects(svc.dealerFrom(bad), /Sign in/);
+  for (const bad of [staff, dealer]) assert.throws(() => driverFrom(bad), /driver app/);
+  for (let i = 0; i < 5; i++) await assert.rejects(svc.signIn({ role: 'dealer', code: 'dlr_test_c', password: 'x' }), /Wrong/);
+  await assert.rejects(svc.signIn({ role: 'dealer', code: 'dlr_test_c', password: 'demo' }), /Too many/);
+  await svc.signIn({ role: 'dealer', code: DEALER, password: 'demo' }); // others are not held up
+});
+
+test('sign-in: on a server the local password never works and staff need a long one', async () => {
+  const svc = new Ev360Service(new MemoryStore());
+  const server = (more) => ({ NODE_ENV: 'production', SESSION_SECRET: 'only-for-this-test', ...more });
+  const local = `Bearer ${(await svc.signIn({ role: 'dealer', code: DEALER, password: 'demo' })).token}`;
+  await withEnv(server(), async () => {
+    await assert.rejects(svc.signIn({ role: 'dealer', code: DEALER, password: 'demo' }), /Wrong/);
+    await assert.rejects(svc.signIn({ role: 'staff', password: 'demo' }), /Wrong/);
+    await assert.rejects(svc.signIn({ role: 'staff', password: '' }), /Wrong/);
+    await assert.rejects(svc.dealerFrom(local), /Sign in/);
+  });
+  await withEnv(server({ STAFF_PASSWORD: 'short' }), () => assert.rejects(svc.signIn({ role: 'staff', password: 'short' }), /Wrong/));
+  let session;
+  await withEnv(server({ STAFF_PASSWORD: 'a long enough one' }), async () => {
+    session = `Bearer ${(await svc.signIn({ role: 'staff', password: 'a long enough one' })).token}`;
+    svc.assertStaff(session);
+  });
+  await withEnv(server({ STAFF_PASSWORD: 'another long enough one' }), async () => assert.throws(() => svc.assertStaff(session), /Sign in/, 'a new password ends old sessions'));
+});
 
 test('session: only a fresh code from the driver app opens a session, and only for that driver', async () => {
   const code = issueCode(DRIVER);
@@ -323,7 +380,7 @@ test('database: browsers cannot read tables or accept offers', async () => {
   const { pg } = await localDatabase();
   for (const role of ['anon', 'authenticated']) {
     await pg.exec(`reset role; set role ${role}`);
-    for (const table of ['vehicle_types', 'dealers', 'drivers', 'requests', 'offers', 'events', 'driver_days', 'evs', 'energy_prices', 'products', 'comparisons']) {
+    for (const table of ['vehicle_types', 'dealers', 'drivers', 'requests', 'offers', 'events', 'driver_days', 'evs', 'energy_prices', 'products', 'comparisons', 'dealer_access']) {
       await assert.rejects(pg.query(`select * from public.${table}`), /permission denied/, `${role} ${table}`);
     }
     await assert.rejects(pg.query("select public.ev360_accept_offer('a', 'b', 1, 1, 1)"), /permission denied/);

@@ -4,6 +4,7 @@ import DriverApp from './driver/DriverApp';
 import ErrorBoundary from './ErrorBoundary';
 import HostApp from './host/HostApp';
 import { useLang, useT } from './i18n';
+import { SignedIn } from './SignIn';
 import StaffDashboard from './staff/StaffDashboard';
 import { cx } from './ui';
 
@@ -29,8 +30,8 @@ export default function App() {
           <Routes>
             <Route path="/app" element={<HostApp />} />
             <Route path="/driver" element={<DriverApp />} />
-            <Route path="/dealer" element={<DealerPortal />} />
-            <Route path="/staff" element={<StaffDashboard />} />
+            <Route path="/dealer" element={<SignedIn role="dealer"><DealerPortal /></SignedIn>} />
+            <Route path="/staff" element={<SignedIn role="staff"><StaffDashboard /></SignedIn>} />
             <Route path="*" element={<Navigate to="/app" replace />} />
           </Routes>
         </ErrorBoundary>

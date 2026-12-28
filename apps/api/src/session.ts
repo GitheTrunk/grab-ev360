@@ -20,27 +20,35 @@ function secret() {
 }
 const mac = (body: string) => createHmac('sha256', secret()).update(body).digest();
 
-interface Claims { kind: 'code' | 'session'; driver: string; exp: number }
+type Role = 'driver' | 'dealer' | 'staff';
+/** `v` ties a session to the password it was made with, so a new password ends the old sessions. */
+interface Claims { kind: 'code' | 'session'; role: Role; who: string; v: string; exp: number }
+export type Session = Pick<Claims, 'who' | 'v'>;
 
-function sign(kind: Claims['kind'], driver: string, seconds: number) {
-  const claims: Claims = { kind, driver, exp: Date.now() + seconds * 1000 };
-  const body = Buffer.from(JSON.stringify(claims)).toString('base64url');
+const REFUSED: Record<Role, string> = { driver: 'Open EV360 from your driver app', dealer: 'Sign in first', staff: 'Sign in first' };
+
+function sign(claims: Omit<Claims, 'exp'>, seconds: number) {
+  const body = Buffer.from(JSON.stringify({ ...claims, exp: Date.now() + seconds * 1000 } satisfies Claims)).toString('base64url');
   return `${body}.${mac(body).toString('base64url')}`;
 }
 
-function open(kind: Claims['kind'], token: unknown) {
+function open(kind: Claims['kind'], role: Role, token: unknown): Session {
   const [body = '', given = ''] = typeof token === 'string' ? token.split('.') : [];
   const seen = Buffer.from(given, 'base64url');
   const right = mac(body);
   const claims = seen.length === right.length && timingSafeEqual(seen, right) ? (JSON.parse(Buffer.from(body, 'base64url').toString()) as Claims) : null;
-  if (!claims || claims.kind !== kind || claims.exp < Date.now()) throw new UnauthorizedException('Open EV360 from your driver app');
-  return claims.driver;
+  if (!claims || claims.kind !== kind || claims.role !== role || claims.exp < Date.now()) throw new UnauthorizedException(REFUSED[role]);
+  return { who: claims.who, v: claims.v };
 }
+const bearer = (authorization?: string) => authorization?.replace(/^Bearer /, '');
 
 /** What the driver app hands over when the driver agrees. */
-export const issueCode = (driver: string) => sign('code', driver, CODE_SECONDS);
-export const redeem = (code: unknown) => ({ token: sign('session', open('code', code), SESSION_SECONDS) });
-export const driverFrom = (authorization?: string) => open('session', authorization?.replace(/^Bearer /, ''));
+export const issueCode = (driver: string) => sign({ kind: 'code', role: 'driver', who: driver, v: '' }, CODE_SECONDS);
+export const redeem = (code: unknown) => ({ token: sign({ kind: 'session', role: 'driver', who: open('code', 'driver', code).who, v: '' }, SESSION_SECONDS) });
+export const driverFrom = (authorization?: string) => open('session', 'driver', bearer(authorization)).who;
+
+export const signedIn = (role: 'dealer' | 'staff', who: string, v: string) => ({ token: sign({ kind: 'session', role, who, v }, SESSION_SECONDS) });
+export const sessionFrom = (role: 'dealer' | 'staff', authorization?: string) => open('session', role, bearer(authorization));
 
 /** The stand-in driver app lets anyone be any test driver, so on a server it has to be switched on. */
 export const demoHost = () => process.env.NODE_ENV !== 'production' || process.env.DEMO_HOST === 'true';

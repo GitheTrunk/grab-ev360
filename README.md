@@ -31,7 +31,7 @@ The API runs on http://localhost:3000. Open the web app:
 | Dealer | http://localhost:5173/dealer |
 | Staff | http://localhost:5173/staff |
 
-EV360 is a mini app: the driver opens it from the driver app and never signs in ([docs/DRIVER_APP.md](docs/DRIVER_APP.md)). To be another driver, choose one in Account or open `/app?as=drv_test_4`. Dealers and staff have no sign-in yet: use `/dealer?as=dlr_test_b`. The people, prices and daily driving records are invented test data (`apps/api/src/dev-data.ts`): `drv_test_3` to `drv_test_32` each have 26 generated working days, and their estimates are worked out from those. Without database settings it lives in memory, so restarting the API resets it.
+EV360 is a mini app: the driver opens it from the driver app and never signs in ([docs/DRIVER_APP.md](docs/DRIVER_APP.md)). To be another driver, choose one in Account or open `/app?as=drv_test_4`. Dealers and staff sign in. On your own computer the password is `demo`, and the dealer codes are `dlr_test_a`, `dlr_test_b` and `dlr_test_c`. The people, prices and daily driving records are invented test data (`apps/api/src/dev-data.ts`): `drv_test_3` to `drv_test_32` each have 26 generated working days, and their estimates are worked out from those. Without database settings it lives in memory, so restarting the API resets it.
 
 **Try the journey:** choose an EV and ask for offers as the driver, send an offer as the dealer, accept it as the driver and propose a handover time, then confirm and complete it as the dealer. On the staff page, change a repayment product and watch the plan of a driver who has not asked yet change by itself.
 
@@ -54,7 +54,7 @@ Only needed for a deployed link, or to test against Supabase. To change the tabl
    **The first migration permanently deletes the old showcase tables and their data** if the project has them. In an empty project it does nothing.
 3. For a **test** link only, run `pnpm db:test-data`. It adds the invented test people. Run it again to start them from the beginning. Never run it on the database real people use.
    **After pulling a new migration, run steps 2 and 3 before you deploy:** the API refuses to start on a database without it.
-4. Set `SUPABASE_URL` and `SUPABASE_SERVICE_ROLE_KEY` (the `sb_secret_...` key) for the API, in `apps/api/.env` or in its Vercel project. On a server also set `SESSION_SECRET` (a long random text) and, for a test link, `DEMO_HOST=true`. Never in `apps/web`, a commit or a chat.
+4. Set `SUPABASE_URL` and `SUPABASE_SERVICE_ROLE_KEY` (the `sb_secret_...` key) for the API, in `apps/api/.env` or in its Vercel project. On a server also set `SESSION_SECRET` (a long random text), `STAFF_PASSWORD` (at least 12 characters) and, for a test link, `DEMO_HOST=true`. Never in `apps/web`, a commit or a chat.
 
 ## Check your work
 
@@ -80,7 +80,8 @@ pnpm installs everything together, and Turborepo runs both apps and skips work t
 
 | Works today | Not built yet |
 |---|---|
-| Choosing an EV, savings from the driver's records | Sign-in and permissions |
+| Choosing an EV, savings from the driver's records | Real driver app connection |
+| Sign-in for dealers and staff | One account per staff member |
 | Asking for offers | Drivers entering their own details |
 | Dealers sending and changing offers | Cancelling, withdrawing an offer |
 | Repayment products, 30% safe limit, accepting one offer | Dealer suggesting another handover time |
@@ -88,7 +89,7 @@ pnpm installs everything together, and Turborepo runs both apps and skips work t
 | Staff overview, products, EV prices and stock | Trial booking, EV Assistant |
 | Real database | |
 
-**Do not put real people's data in it yet:** without sign-in for dealers and staff, anyone can act as a dealer, and anyone with the link can change products and stock on the staff page. The API refuses to start in production without its database settings.
+**Do not put real people's data in it yet:** the driver app is still a stand-in where anyone can be any test driver, and staff share one password. The API refuses to start in production without its database settings.
 
 ## Working together
 
