@@ -8,9 +8,17 @@ import { testDataSql } from '../scripts/test-data-sql.mjs';
 
 const migrations = new URL('../../../supabase/migrations/', import.meta.url);
 
+const open = new Set();
+/** Each database takes a lot of memory, so tests close theirs when they end. */
+export async function closeDatabases() {
+  for (const pg of open) await pg.close();
+  open.clear();
+}
+
 export async function localDatabase({ migrate = true } = {}) {
   // Like Supabase: numbers and ISO times in the JSON.
   const pg = new PGlite({ parsers: { [types.NUMERIC]: Number, [types.TIMESTAMPTZ]: (v) => new Date(v).toISOString() } });
+  open.add(pg);
   await pg.exec('create role anon; create role authenticated; create role service_role bypassrls;');
   // Supabase opens new tables and functions to these roles, so our migration has to close them again.
   await pg.exec(`alter default privileges in schema public grant all on tables to anon, authenticated, service_role;

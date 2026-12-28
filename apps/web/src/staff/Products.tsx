@@ -6,8 +6,8 @@ import { Button, Card, cx, ErrorNote, Tag } from '../ui';
 
 const field = 'mt-1 w-full rounded-xl border border-line bg-white px-3 py-2 outline-none focus:border-brand focus:ring-1 focus:ring-brand';
 const TYPES: VType[] = ['2W', '3W', '4W'];
-const TERMS = [6, 12, 18, 20, 24, 36, 48, 60];
-const EMPTY: Omit<Product, 'id'> = { name: '', types: ['3W'], terms: [12, 24, 36], min_down_pct: 20, fee_pct: 18, min_earn_month: 200, min_months_driving: 6, share_pct: 30, active: true };
+const TERMS = [12, 24, 36];
+const EMPTY: Omit<Product, 'id'> = { name: '', types: ['3W'], terms: [12, 24, 36], min_down_pct: 20, fee_pct: 18, min_earn_month: 200, min_months_driving: 6, share_pct: 30, needs_approval: false, active: true };
 
 function Pick<T extends string | number>({ all, chosen, onChange }: { all: T[]; chosen: T[]; onChange: (next: T[]) => void }) {
   return (
@@ -46,11 +46,12 @@ function ProductForm({ start, onDone, onClose }: { start: Omit<Product, 'id'> & 
       <div>{t('Months the driver can choose')}<Pick all={[...new Set([...TERMS, ...start.terms])].sort((a, b) => a - b)} chosen={p.terms} onChange={(terms) => set({ terms })} /></div>
       <div className="grid items-end gap-3 sm:grid-cols-2 lg:grid-cols-5">
         {number('min_down_pct', t('Smallest down payment (%)'), 0, 90)}
-        {number('fee_pct', t('Yearly fee (%), at most 18'), 0, 18, 0.1)}
+        {number('fee_pct', t('Yearly interest (%), at most 18'), 0, 18, 0.1)}
         {number('share_pct', t('Share of earnings (%), at most 30'), 5, 30)}
         {number('min_earn_month', t('Smallest monthly earnings ($)'), 0, 10000)}
         {number('min_months_driving', t('Smallest number of months driving'), 0, 120)}
       </div>
+      <label className="flex min-h-11 items-center gap-2"><input type="checkbox" className="size-5 accent-brand" checked={p.needs_approval} onChange={(e) => set({ needs_approval: e.target.checked })} />{t('A finance partner has to approve each request')}</label>
       <ErrorNote error={act.error && t(act.error)} />
       <div className="flex gap-2">
         <Button className="w-auto" disabled={act.busy || !p.types.length || !p.terms.length}>{t('Save')}</Button>
@@ -80,9 +81,9 @@ export function Products({ products, onDone }: { products: Product[]; onDone: (v
             <div className="min-w-0 flex-1 basis-60">
               <b>{p.name}</b> <Tag tone={p.active ? 'green' : 'grey'}>{t(p.active ? 'On' : 'Off')}</Tag>
               <div className="text-sm text-mut">
-                {p.types.join(', ')} · {t('{n} months', { n: p.terms.join(' / ') })} · {t('{fee}% yearly fee', { fee: p.fee_pct })} · {t('{n}% down', { n: p.min_down_pct })} · {t('up to {n}% of earnings', { n: p.share_pct })}
+                {p.types.join(', ')} · {t('{n} months', { n: p.terms.join(' / ') })} · {t('{n}% interest a month', { n: p.fee_pct / 12 })} · {t('{n}% down', { n: p.min_down_pct })} · {t('up to {n}% of earnings', { n: p.share_pct })}
               </div>
-              <div className="text-sm text-mut">{t('Needs {earn} a month and {n} months driving', { earn: money(p.min_earn_month), n: p.min_months_driving })}</div>
+              <div className="text-sm text-mut">{t('Needs {earn} a month and {n} months driving', { earn: money(p.min_earn_month), n: p.min_months_driving })}{p.needs_approval && ` · ${t('needs finance partner approval')}`}</div>
             </div>
             <Button variant="ghost" className="w-auto" onClick={() => setOpen(open === p.id ? null : p.id)}>{t('Change')}</Button>
             <Button variant="ghost" className="w-auto" disabled={act.busy} onClick={async () => { const next = await act.run(() => api.editProduct(p.id, { active: !p.active })); if (next) onDone(next); }}>

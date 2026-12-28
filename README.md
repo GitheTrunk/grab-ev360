@@ -33,9 +33,18 @@ The API runs on http://localhost:3000. Open the web app:
 
 EV360 is a mini app: the driver opens it from the driver app and never signs in ([docs/DRIVER_APP.md](docs/DRIVER_APP.md)). To be another driver, choose one in Account or open `/app?as=drv_test_4`. Dealers and staff sign in. On your own computer the password is `demo`, and the dealer codes are `dlr_test_a`, `dlr_test_b` and `dlr_test_c`. The people, prices and daily driving records are invented test data (`apps/api/src/dev-data.ts`): `drv_test_3` to `drv_test_32` each have 26 generated working days, and their estimates are worked out from those. Without database settings it lives in memory, so restarting the API resets it.
 
-**Try the journey:** choose an EV and ask for offers as the driver, send an offer as the dealer, accept it as the driver and propose a handover time, then confirm and complete it as the dealer. On the staff page, change a repayment product and watch the plan of a driver who has not asked yet change by itself.
+**Try the journey:** choose an EV and ask for offers as the driver, send an offer as the dealer, accept it as the driver and propose a handover time, then confirm and complete it as the dealer. The driver then sees the payment dates in My EV, and the dealer records each payment. On the staff page, change a repayment product and watch the plan of a driver who has not asked yet change by itself.
 
 API changes need a restart of `pnpm dev`. Web changes show right away.
+
+## Try it on your phone
+
+1. Connect the phone and the computer to the same Wi-Fi, one you trust: while this runs, anyone on that Wi-Fi can open the app, also with the `demo` password.
+2. Run `pnpm dev:phone` instead of `pnpm dev`.
+3. On the phone, open the `Network` address it prints and add `/app`, for example `http://192.168.1.20:5173/app`.
+4. iPhone: in Safari tap Share, then **Add to Home Screen**. It then opens full screen with our icon.
+
+It works only while the computer runs it. The icon keeps the address, so add it again if the address changes.
 
 ## Use a real database
 

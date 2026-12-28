@@ -1,6 +1,6 @@
 import { useState, type ReactNode } from 'react';
 import { useNavigate, useSearchParams } from 'react-router-dom';
-import { api, dateTime, money, type HostHome } from '../api';
+import { api, dateTime, day as dueDay, money, type HostHome } from '../api';
 import { useAction, useLive } from '../hooks';
 import { useLang, useT } from '../i18n';
 import { Button, cx, ErrorNote, VehiclePhoto } from '../ui';
@@ -52,10 +52,11 @@ const Stat = ({ value, label }: { value: ReactNode; label: string }) => (
 /** What EV360 has to say right now, in one line. */
 function useNews(h: HostHome) {
   const t = useT();
-  const { stage, offers, handover_at, handover_ok } = h.ev360;
+  const { stage, offers, handover_at, handover_ok, next_payment: pay } = h.ev360;
   if (stage === 'requested') return offers > 0 ? (offers === 1 ? t('An offer is waiting for you') : t('{n} offers are waiting for you', { n: offers })) : t('Dealers are looking at your request');
   if (stage === 'accepted') return t('Pick a time to collect your EV');
   if (stage === 'handover') return `${t(handover_ok ? 'Handover confirmed' : 'Waiting for the dealer to confirm.')} · ${dateTime(handover_at!)}`;
+  if (stage === 'completed' && pay) return pay.late ? t('Payment of {amount} is overdue', { amount: money(pay.amount, true) }) : t('Next payment {amount}, due {date}', { amount: money(pay.amount, true), date: dueDay(pay.due) });
   if (stage === 'completed') return t('You drive electric now');
   return null;
 }
@@ -219,7 +220,7 @@ function Consent({ h, onClose, onDone }: { h: HostHome; onClose: () => void; onD
             <li key={what} className="flex gap-3"><span className="mt-0.5 shrink-0 text-brand"><CheckIcon /></span><span className="leading-snug"><b className="font-semibold">{what}</b><br /><span className="text-sm text-mut">{detail}</span></span></li>
           ))}
         </ul>
-        <p className="mt-5 rounded-xl bg-paper p-3 text-sm text-mut">{t('Not shared: your phone number, passengers or where you are. Dealers see only your vehicle and your safe limit until you accept an offer.')}</p>
+        <p className="mt-5 rounded-xl bg-paper p-3 text-sm text-mut">{t('Not shared: your phone number, passengers or where you are. Until you accept an offer, dealers see only the vehicle you trade in, any loan on it, and your safe limit.')}</p>
         <div className="mt-5 space-y-2">
           <ErrorNote error={act.error && t(act.error)} />
           <Button disabled={act.busy} className="min-h-12" onClick={async () => { if (await act.run(async () => { await enter(h.driver.id); return true; })) onDone(); }}>{t('Allow and open')}</Button>
@@ -241,7 +242,7 @@ export default function HostApp() {
   const h = live.data;
   if (!h) return <div className="py-20 text-center text-mut">{live.error ? t(live.error) : t('Loading…')}</div>;
   return (
-    <div className="mx-auto flex min-h-screen max-w-[430px] flex-col bg-[#eef3f1]">
+    <div className="mx-auto flex min-h-dvh max-w-[430px] flex-col bg-[#eef3f1]">
       <div className="flex-1">
         {live.error && <div className="p-4"><ErrorNote error={t(live.error)} /></div>}
         {tab === 'home' && <Home h={h} open={() => (session.driver() === id ? go('/driver') : setAsking(true))} />}

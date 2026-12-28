@@ -76,16 +76,22 @@ export class DriverController {
     return this.svc.driverView(driverFrom(auth));
   }
 
-  @Post('loans')
+  @Post('details')
   @HttpCode(200)
-  loans(@Headers('authorization') auth: string, @Body() body: { perDay?: unknown }) {
-    return this.svc.setOtherLoans(driverFrom(auth), body?.perDay);
+  details(@Headers('authorization') auth: string, @Body() body: { tradeIn?: unknown; vehicleLoan?: unknown; perDay?: unknown }) {
+    return this.svc.setDetails(driverFrom(auth), body ?? {});
   }
 
   @Post('request')
   @HttpCode(200)
-  request(@Headers('authorization') auth: string, @Body() body: { evId?: unknown }) {
-    return this.svc.requestOffers(driverFrom(auth), body?.evId);
+  request(@Headers('authorization') auth: string, @Body() body: { evId?: unknown; productId?: unknown }) {
+    return this.svc.requestOffers(driverFrom(auth), body?.evId, body?.productId);
+  }
+
+  @Post('request/cancel')
+  @HttpCode(200)
+  cancel(@Headers('authorization') auth: string) {
+    return this.svc.cancelRequest(driverFrom(auth));
   }
 
   @Post('offers/:offerId/accept')
@@ -115,6 +121,18 @@ export class DealerController {
   @HttpCode(200)
   async offer(@Headers('authorization') auth: string, @Body() body: Record<string, unknown>) {
     return this.svc.sendOffer(await this.svc.dealerFrom(auth), body ?? {});
+  }
+
+  @Post('requests/:requestId/decline')
+  @HttpCode(200)
+  async decline(@Headers('authorization') auth: string, @Param('requestId') requestId: string, @Body() body: { reason?: unknown; note?: unknown }) {
+    return this.svc.declineRequest(await this.svc.dealerFrom(auth), requestId, body ?? {});
+  }
+
+  @Post('requests/:requestId/payments')
+  @HttpCode(200)
+  async payment(@Headers('authorization') auth: string, @Param('requestId') requestId: string, @Body() body: { n?: unknown }) {
+    return this.svc.recordPayment(await this.svc.dealerFrom(auth), requestId, body?.n);
   }
 
   @Post('requests/:requestId/confirm')

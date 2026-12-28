@@ -22,6 +22,8 @@
 html { background: var(--color-paper); color: var(--color-ink); }
 body { margin: 0; font-size: 15px; line-height: 1.45; -webkit-font-smoothing: antialiased; }
 button { cursor: pointer; }
+/* iPhone Safari zooms the page into any field with text under 16px. */
+@media (pointer: coarse) { input, select, textarea { font-size: 16px; } }
 button:disabled { cursor: not-allowed; opacity: .5; }
 .scroll-thin::-webkit-scrollbar { width: 6px; }
 .scroll-thin::-webkit-scrollbar-thumb { background: var(--color-line); border-radius: 3px; }
