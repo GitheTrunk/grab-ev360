@@ -9,6 +9,9 @@ type Row<T extends Table> = Db[T][number];
 /** ok: accepted. taken: the driver already accepted one. changed: the dealer changed the terms meanwhile. */
 export type AcceptResult = 'ok' | 'taken' | 'missing' | 'changed';
 
+/** ok: done. early: the handover is not confirmed, or was already completed. no_stock: none left. */
+export type CompleteResult = 'ok' | 'early' | 'no_stock';
+
 export interface Store {
   all<T extends Table>(table: T): Promise<Db[T]>;
   insert<T extends Table>(table: T, row: Row<T>): Promise<Row<T>>;
@@ -16,6 +19,8 @@ export interface Store {
   update<T extends Table>(table: T, id: string, patch: Partial<Row<T>>, when?: Partial<Row<T>>): Promise<Row<T> | undefined>;
   /** Accepts this offer, declines the others and closes the request, all or nothing. */
   accept(offer: Offer): Promise<AcceptResult>;
+  /** Finishes a confirmed handover and takes one EV out of stock, all or nothing. */
+  complete(offer: Offer): Promise<CompleteResult>;
 }
 
 /** Keeps test data in memory. It starts fresh every time the API restarts. */
@@ -48,10 +53,19 @@ export class MemoryStore implements Store {
     Object.assign(driver, { stage: 'accepted', offer_id: chosen.id });
     return 'ok';
   }
+  async complete(offer: Offer): Promise<CompleteResult> {
+    const driver = this.db.drivers.find((d) => d.offer_id === offer.id);
+    if (!driver || driver.stage !== 'handover' || !driver.handover_ok) return 'early';
+    const ev = this.db.evs.find((e) => e.id === offer.ev_id);
+    if (!ev || ev.stock < 1) return 'no_stock';
+    ev.stock -= 1;
+    driver.stage = 'completed';
+    return 'ok';
+  }
 }
 
 const PAGE = 1000; // Supabase returns at most this many rows at a time.
-const SCHEMA_VERSION = 1;
+const SCHEMA_VERSION = 4; // Goes up with a migration the API cannot work without.
 
 /** The real database: supabase/migrations/. Uses the secret key, so only the API may use it. */
 export class SupabaseStore implements Store {
@@ -90,6 +104,11 @@ export class SupabaseStore implements Store {
     });
     if (error) throw new Error(`Accepting an offer failed: ${error.message}`);
     return data as AcceptResult;
+  }
+  async complete(offer: Offer) {
+    const { data, error } = await this.sb.rpc('ev360_complete_handover', { p_offer: offer.id });
+    if (error) throw new Error(`Completing a handover failed: ${error.message}`);
+    return data as CompleteResult;
   }
 }
 

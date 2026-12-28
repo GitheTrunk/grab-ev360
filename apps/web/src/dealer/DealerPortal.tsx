@@ -1,21 +1,21 @@
 import { useState } from 'react';
-import { actingAs, api, dateTime, money, type DealerRequest, type DealerView } from '../api';
+import { api, dateTime, money, previewDaily, type DealerRequest, type DealerView } from '../api';
 import { useAction, useLive } from '../hooks';
 import { useT } from '../i18n';
 import { Button, Card, ErrorNote, Tag, VehiclePhoto } from '../ui';
 
-const WORK_DAYS = 26; // same as WORK_DAYS_PER_MONTH in apps/api/src/rules.ts; the API has the final say
 const field = 'mt-1 w-full rounded-xl border border-line bg-white px-3 py-2 outline-none focus:border-brand focus:ring-1 focus:ring-brand';
 
-function OfferForm({ r, view, onDone }: { r: DealerRequest; view: DealerView; onDone: (v: DealerView) => void }) {
+function OfferForm({ r, onDone }: { r: DealerRequest; onDone: (v: DealerView) => void }) {
   const t = useT();
   const act = useAction();
-  const vt = view.vehicle_types.find((x) => x.id === r.type);
-  const [price, setPrice] = useState(String(r.my_offer?.price ?? ''));
+  const [price, setPrice] = useState(String(r.my_offer?.price ?? r.ev?.price ?? ''));
   const [tradein, setTradein] = useState(String(r.my_offer?.tradein_value ?? ''));
-  const [months, setMonths] = useState(String(r.my_offer?.months ?? 24));
-  const ready = price !== '' && tradein !== '' && Number(months) >= 6;
-  const daily = (Number(price) - Number(tradein)) / (Number(months) * WORK_DAYS);
+  const [picked, setMonths] = useState(r.my_offer ? String(r.my_offer.months) : null);
+  // Until the dealer picks a term: the shortest one within the driver's limit.
+  const months = picked ?? String(r.terms.find((m) => previewDaily(Number(price), Number(tradein), m, r) <= r.cap) ?? r.terms[r.terms.length - 1]);
+  const ready = price !== '' && tradein !== '';
+  const daily = previewDaily(Number(price), Number(tradein), Number(months), r);
   const ok = daily <= r.cap;
 
   return (
@@ -23,18 +23,18 @@ function OfferForm({ r, view, onDone }: { r: DealerRequest; view: DealerView; on
       className="mt-3 space-y-3 rounded-xl bg-paper p-3"
       onSubmit={async (e) => {
         e.preventDefault();
-        const next = await act.run(() => api.sendOffer(view.dealer.id, { requestId: r.id, price: Number(price), tradeinValue: Number(tradein), months: Number(months) }));
+        const next = await act.run(() => api.sendOffer({ requestId: r.id, price: Number(price), tradeinValue: Number(tradein), months: Number(months) }));
         if (next) onDone(next);
       }}
     >
       <div className="grid gap-2 text-sm sm:grid-cols-3">
         <label>{t('Trade-in value ($)')}<input className={field} type="number" required min={0} max={price || undefined} value={tradein} onChange={(e) => setTradein(e.target.value)} /></label>
-        <label>{t('{model} price ($)', { model: vt?.ev_model ?? '' })}<input className={field} type="number" required min={500} max={100000} value={price} onChange={(e) => setPrice(e.target.value)} /></label>
-        <label>{t('Months')}<input className={field} type="number" required min={6} max={72} value={months} onChange={(e) => setMonths(e.target.value)} /></label>
+        <label>{t('{model} price ($)', { model: r.ev?.model ?? '' })}<input className={field} type="number" required min={500} max={100000} value={price} onChange={(e) => setPrice(e.target.value)} /></label>
+        <label>{t('Months')}<select className={field} value={months} onChange={(e) => setMonths(e.target.value)}>{r.terms.map((m) => <option key={m}>{m}</option>)}</select></label>
       </div>
       {ready && (
         <div className="flex flex-wrap items-center justify-between gap-2 text-sm">
-          <span>{t('Driver pays')} <b>{money(daily, true)}{t('/day')}</b></span>
+          <span>{t('Driver pays')} <b>{money(daily, true)}{t('/day')}</b> · {t('{fee}% yearly fee', { fee: r.fee_pct })}</span>
           <Tag tone={ok ? 'green' : 'red'}>{t(ok ? 'Under the driver’s limit ({cap}/day)' : 'Above the driver’s limit ({cap}/day)', { cap: money(r.cap, true) })}</Tag>
         </div>
       )}
@@ -44,26 +44,34 @@ function OfferForm({ r, view, onDone }: { r: DealerRequest; view: DealerView; on
   );
 }
 
-function RequestCard({ r, view, onDone }: { r: DealerRequest; view: DealerView; onDone: (v: DealerView) => void }) {
+function RequestCard({ r, onDone }: { r: DealerRequest; onDone: (v: DealerView) => void }) {
   const t = useT();
   const [open, setOpen] = useState(false);
+  const act = useAction();
   const won = r.my_offer?.status === 'accepted';
+  const run = async (fn: () => Promise<DealerView>) => { const next = await act.run(fn); if (next) onDone(next); };
   return (
     <Card>
       <div className="flex flex-wrap items-center gap-3">
-        <VehiclePhoto type={r.type} ev={false} className="h-16 w-24 shrink-0" size={80} />
-        <div className="flex-1">
+        <VehiclePhoto type={r.old_type} ev={false} className="h-16 w-24 shrink-0" />
+        <div className="min-w-0 flex-1 basis-48">
           <b>{r.year} {r.vehicle}</b>
+          {r.ev && <div className="text-sm">{t('Wants: {model}', { model: r.ev.model })} · {t('{n} in stock', { n: r.ev.stock })}</div>}
           <div className="text-sm text-mut">{t('Safe limit {cap}/day', { cap: money(r.cap, true) })} · {dateTime(r.created_at)}</div>
           {won && <div className="text-sm"><b>{r.driver}</b>{r.handover_at && ` · ${t('Handover')}: ${dateTime(r.handover_at)}`}</div>}
         </div>
-        {won ? <Tag>{t('Won · driver accepted')}</Tag>
+        {won ? <Tag>{t(r.stage === 'completed' ? 'Completed' : 'Won · driver accepted')}</Tag>
           : r.status === 'closed' ? <Tag tone="grey">{t('Closed')}</Tag>
           : r.my_offer ? <Tag tone="blue">{t('Offer sent')}</Tag>
           : <Tag tone="sun">{t('New')}</Tag>}
       </div>
+      {won && r.stage === 'accepted' && <p className="mt-2 text-sm text-mut">{t('Waiting for the driver to propose a handover time.')}</p>}
+      {won && r.stage === 'handover' && r.handover_at && (r.handover_ok
+        ? <Button className="mt-3" disabled={act.busy} onClick={() => run(() => api.completeHandover(r.id))}>{t('EV handed over and old vehicle received')}</Button>
+        : <Button className="mt-3" disabled={act.busy} onClick={() => run(() => api.confirmHandover(r.id, r.handover_at!))}>{t('Confirm this time')}</Button>)}
+      <ErrorNote error={act.error && t(act.error)} />
       {r.status === 'open' && (open
-        ? <OfferForm r={r} view={view} onDone={(next) => { onDone(next); setOpen(false); }} />
+        ? <OfferForm r={r} onDone={(next) => { onDone(next); setOpen(false); }} />
         : <Button variant="ghost" className="mt-3" onClick={() => setOpen(true)}>{t(r.my_offer ? 'Change offer' : 'Make an offer')}</Button>)}
     </Card>
   );
@@ -71,8 +79,7 @@ function RequestCard({ r, view, onDone }: { r: DealerRequest; view: DealerView; 
 
 export default function DealerPortal() {
   const t = useT();
-  const [id] = useState(() => actingAs('dlr_test_a'));
-  const live = useLive(() => api.dealer(id), [id]);
+  const live = useLive(() => api.dealer());
   const v = live.data;
   if (!v) return <div className="py-20 text-center text-mut">{live.error ? t(live.error) : t('Loading…')}</div>;
   return (
@@ -84,7 +91,7 @@ export default function DealerPortal() {
       <ErrorNote error={live.error && t(live.error)} />
       <h2 className="font-bold">{t('Requests from drivers')}</h2>
       {v.requests.length === 0 && <Card className="text-mut">{t('No requests yet.')}</Card>}
-      {v.requests.map((r) => <RequestCard key={r.id} r={r} view={v} onDone={live.setData} />)}
+      {v.requests.map((r) => <RequestCard key={r.id} r={r} onDone={live.setData} />)}
     </div>
   );
 }

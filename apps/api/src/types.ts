@@ -6,12 +6,47 @@ export type VType = '2W' | '3W' | '4W';
 export interface VehicleType {
   id: VType;
   label: string;
-  ev_model: string;
+  ev_model: string; // older columns: the EVs drivers choose from are in `evs`
   ev_price: number;
   fuel_month: number; // fuel cost per month on petrol/LPG
   elec_month: number; // charging cost per month on EV
   maint_fuel: number; // service cost per month, petrol
   maint_ev: number; // service cost per month, EV
+  tradein_est?: number | null; // typical trade-in value, before a dealer looks at the vehicle
+}
+
+/** An EV a driver can choose. Stock goes down by one when a dealer completes a handover. */
+export interface Ev {
+  id: string;
+  type: VType;
+  model: string;
+  price: number;
+  range_km: number; // on a full charge
+  kwh_100km: number;
+  stock: number;
+}
+
+/** The energy prices behind the savings. There is one row, with id 'current'. */
+export interface EnergyPrice {
+  id: string;
+  fuel_litre: number;
+  kwh: number;
+  updated_at: string;
+}
+
+/** How a driver can pay the EV off. Staff create these and switch them on or off. */
+export interface RepaymentProduct {
+  id: string;
+  name: string;
+  types: VType[];
+  terms: number[]; // months
+  min_down_pct: number; // smallest down payment, % of the price. The trade-in value counts towards it.
+  fee_pct: number; // yearly, on what is still owed
+  min_earn_month: number;
+  min_months_driving: number;
+  share_pct: number; // most of the daily earnings that may go to loans, never above 30
+  active: boolean;
+  created_at: string;
 }
 
 export interface Dealer {
@@ -21,8 +56,16 @@ export interface Dealer {
   types: VType[];
 }
 
-/** new: no request yet. requested: waiting for or comparing offers. accepted: chose one. handover: proposed a time. */
-export type DriverStage = 'new' | 'requested' | 'accepted' | 'handover';
+/** How a dealer signs in. Staff make the password, see it once, and only its hash is kept. */
+export interface DealerAccess {
+  id: string; // the dealer's id
+  hash: string;
+  active: boolean;
+  changed_at: string; // sessions from before this moment no longer work
+}
+
+/** new: no request yet. requested: waiting for or comparing offers. accepted: chose one. handover: proposed a time. completed: has the EV. */
+export type DriverStage = 'new' | 'requested' | 'accepted' | 'handover' | 'completed';
 
 export interface Driver {
   id: string;
@@ -31,34 +74,73 @@ export interface Driver {
   old_vehicle: string;
   old_year: number;
   earn_day: number;
-  debt_day: number; // existing loan repayments per day
+  debt_day: number; // loan repayments the driver app already takes from earnings, per day
+  other_debt_day: number; // loans paid elsewhere, which only the driver knows, per day
+  months_driving: number; // months on the ride platform
   stage: DriverStage;
   offer_id: string | null;
   handover_at: string | null; // ISO time the driver proposed
+  handover_ok: boolean; // the dealer agreed to that time
+}
+
+/** One working day of a driver: what a ride platform would know. The fuel cost is worked out from the distance. */
+export interface DriverDay {
+  id: string;
+  driver_id: string;
+  day: number; // 1 is the latest working day
+  trips: number;
+  km: number;
+  earnings: number;
+  fuel_cost: number;
+}
+
+/** The repayment terms, copied when the driver asks, so a later change by staff never alters a running trade-in. */
+export interface Terms {
+  product_id: string | null;
+  fee_pct: number;
+  min_down_pct: number;
+  share_pct: number;
 }
 
 /** A driver asking dealers to value the old vehicle and send an EV offer. */
-export interface OfferRequest {
+export interface OfferRequest extends Terms {
   id: string;
   driver_id: string;
   vehicle: string;
   year: number;
-  type: VType;
+  type: VType; // of the EV they want, which may differ from the old vehicle
+  ev_id: string | null; // null only on requests from before drivers could choose
+  terms: number[];
   status: 'open' | 'closed';
   created_at: string;
 }
 
-export interface Offer {
+export interface Offer extends Terms {
   id: string;
   driver_id: string;
   dealer_id: string;
   type: VType;
+  ev_id: string | null;
   ev_model: string;
   price: number;
   tradein_value: number;
   months: number;
   status: 'sent' | 'accepted' | 'declined';
   created_at: string;
+}
+
+/** The fuel and EV cost a driver saw when asking for offers, with the prices used. Never changed afterwards. */
+export interface Comparison {
+  id: string; // same as the request
+  driver_id: string;
+  ev_id: string;
+  created_at: string;
+  km_month: number | null; // null: from typical costs, without the driver's own records
+  fuel_litre: number;
+  kwh: number;
+  fuel_month: number;
+  ev_month: number;
+  save_month: number;
 }
 
 export interface EventRow {
@@ -75,6 +157,12 @@ export interface Db {
   requests: OfferRequest[];
   offers: Offer[];
   events: EventRow[];
+  driver_days: DriverDay[];
+  evs: Ev[];
+  energy_prices: EnergyPrice[];
+  products: RepaymentProduct[];
+  comparisons: Comparison[];
+  dealer_access: DealerAccess[];
 }
 
 export type Table = keyof Db;

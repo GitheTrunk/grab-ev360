@@ -1,6 +1,6 @@
 # Guide for coding agents
 
-EV360 is an MVP for drivers in Cambodia: savings estimate → request → dealer offers → accept → handover. Read `docs/TASKS.md` for your task and `docs/API.md` for the API agreement before you write code.
+EV360 is an MVP for drivers in Cambodia: choose an EV and see the savings and repayment plan → request → dealer offers → accept → handover → completed. Read `docs/TASKS.md` for your task and `docs/API.md` for the API agreement before you write code.
 
 ## Commands
 
@@ -15,7 +15,7 @@ Run from the main folder. Use pnpm, never npm or yarn.
 
 | What | Where |
 |---|---|
-| Business rules (30% limit, daily payment) | `apps/api/src/rules.ts` |
+| Business rules (30% limit, repayment plan, daily payment) | `apps/api/src/rules.ts` |
 | What users can do, and checks on it | `apps/api/src/ev360.service.ts` |
 | Routes only, no logic | `apps/api/src/controllers.ts` |
 | Data access, behind the `Store` interface | `apps/api/src/store.ts` |
@@ -25,6 +25,7 @@ Run from the main folder. Use pnpm, never npm or yarn.
 | API tests | `apps/api/test/` |
 | API client and response shapes | `apps/web/src/api.ts` |
 | Pages | `apps/web/src/driver/`, `dealer/`, `staff/` |
+| Stand-in driver app, and how it opens EV360 | `apps/web/src/host/`, `apps/api/src/session.ts`, `docs/DRIVER_APP.md` |
 | Shared buttons, cards, tags | `apps/web/src/ui.tsx` |
 | Khmer texts | `apps/web/src/i18n.km.ts` |
 
@@ -37,8 +38,8 @@ Run from the main folder. Use pnpm, never npm or yarn.
 5. **Every visible text goes through `t('English text')`** with a Khmer line in `i18n.km.ts`. Say in the pull request which Khmer lines are new, so a native speaker can check them.
 6. **Phone first** for driver pages: check them at 375 px wide.
 7. **Secrets** go only in `.env` or the host's settings. Never in code, `.env.example`, a commit or a chat. The Supabase secret key must never reach `apps/web`.
-8. **No Grab name, logo or claim of a Grab connection.** EV360 is our own project.
-9. **Stay in the MVP.** Not now: GrabCoins, charging, used EV market, service bookings, care plans, trial, installments, support chat. They exist in the tag `showcase-v1`; do not bring them back unless a task says so.
+8. **The name "Grab EV360" is allowed, as our concept for Grab × DICHI Techpreneur 2.0.** Never copy Grab's logo or lettering: use our own mark. Every page keeps the line saying it is not an official Grab product, and nothing may claim Grab built, approved or runs it.
+9. **Stay in the MVP.** Not now: GrabCoins, charging, used EV market, service bookings, care plans, loan tracking, support chat with people. Allowed when the core journey is stable: trial booking and the EV Assistant (Trello, Sprint 2). They exist in the tag `showcase-v1`; do not bring them back unless a task says so.
 
 ## Working with other people's agents
 
