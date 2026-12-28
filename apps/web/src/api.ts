@@ -129,12 +129,14 @@ export const api = {
 };
 
 const WORK_DAYS = 26;
-/** A preview while a dealer types. Same sum as dailyPayment in apps/api/src/rules.ts, which has the final say. */
-export function previewDaily(price: number, tradein: number, months: number, x: Terms) {
+/** A preview while a dealer types. Same sums as in apps/api/src/rules.ts, which has the final say. */
+export function previewCost(price: number, tradein: number, months: number, x: Terms) {
   const credit = tradein - x.vehicle_loan;
-  const owed = price - credit - Math.max(0, (price * x.min_down_pct) / 100 - credit);
+  const cash = Math.max(0, Math.round(price * x.min_down_pct - credit * 100) / 100);
+  const owed = price - credit - cash;
   const r = x.fee_pct / 1200;
-  return Math.round((owed * (r === 0 ? 1 / months : r / (1 - (1 + r) ** -months)) * 100) / WORK_DAYS) / 100;
+  const month = owed * (r === 0 ? 1 / months : r / (1 - (1 + r) ** -months));
+  return { cash, monthly: Math.round(month * 100) / 100, daily: Math.round((month * 100) / WORK_DAYS) / 100 };
 }
 
 export const money = (n: number, cents = false) => '$' + (cents ? n.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 }) : Math.round(n).toLocaleString('en-US'));

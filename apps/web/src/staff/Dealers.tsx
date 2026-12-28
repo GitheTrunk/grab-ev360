@@ -2,7 +2,7 @@ import { useState } from 'react';
 import { api, type StaffView } from '../api';
 import { useAction } from '../hooks';
 import { useT } from '../i18n';
-import { Button, Card, ErrorNote, Tag } from '../ui';
+import { Button, Card, ErrorNote, Tag, TYPE_NAME } from '../ui';
 
 /** Who can sign in as a dealer. A new password is shown once, here, to pass on. */
 export function Dealers({ dealers, onDone }: { dealers: StaffView['dealers']; onDone: (v: StaffView) => void }) {
@@ -21,7 +21,7 @@ export function Dealers({ dealers, onDone }: { dealers: StaffView['dealers']; on
           <div className="flex flex-wrap items-center gap-2">
             <div className="min-w-0 flex-1 basis-52">
               <b>{d.name}</b> <Tag tone={d.access === 'on' ? 'green' : d.access === 'blocked' ? 'red' : 'grey'}>{t(d.access === 'on' ? 'Can sign in' : d.access === 'blocked' ? 'Blocked' : 'No password yet')}</Tag>
-              <div className="text-sm text-mut">{d.area} · {d.types.join(', ')}</div>
+              <div className="text-sm text-mut">{d.area} · {d.types.map((x) => t(TYPE_NAME[x])).join(', ')}</div>
             </div>
             {sure === d.id ? (
               <>

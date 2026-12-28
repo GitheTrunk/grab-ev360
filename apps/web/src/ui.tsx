@@ -48,7 +48,7 @@ export function Row({ label, value, className }: { label: ReactNode; value: Reac
   return (
     <div className={cx('flex items-center justify-between gap-3 py-1', className)}>
       <span className="text-mut">{label}</span>
-      <b className="text-right">{value}</b>
+      <b className="text-right whitespace-nowrap">{value}</b>
     </div>
   );
 }
@@ -76,3 +76,6 @@ export function VehiclePhoto({ type, label, ev = true, className }: { type: '2W'
     </figure>
   );
 }
+
+/** Vehicle types in words. The codes 2W, 3W and 4W are ours, not the reader's. */
+export const TYPE_NAME = { '2W': 'motorbikes', '3W': 'tuk-tuks', '4W': 'cars' } as const;

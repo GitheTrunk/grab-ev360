@@ -2,7 +2,7 @@ import { useState, type ReactNode } from 'react';
 import { api, money, type Ev, type Product, type StaffView, type VType } from '../api';
 import { useAction } from '../hooks';
 import { useT } from '../i18n';
-import { Button, Card, cx, ErrorNote, Tag } from '../ui';
+import { Button, Card, cx, ErrorNote, Tag, TYPE_NAME } from '../ui';
 
 const field = 'mt-1 w-full rounded-xl border border-line bg-white px-3 py-2 outline-none focus:border-brand focus:ring-1 focus:ring-brand';
 const TYPES: VType[] = ['2W', '3W', '4W'];
@@ -81,7 +81,7 @@ export function Products({ products, onDone }: { products: Product[]; onDone: (v
             <div className="min-w-0 flex-1 basis-60">
               <b>{p.name}</b> <Tag tone={p.active ? 'green' : 'grey'}>{t(p.active ? 'On' : 'Off')}</Tag>
               <div className="text-sm text-mut">
-                {p.types.join(', ')} · {t('{n} months', { n: p.terms.join(' / ') })} · {t('{n}% interest a month', { n: p.fee_pct / 12 })} · {t('{n}% down', { n: p.min_down_pct })} · {t('up to {n}% of earnings', { n: p.share_pct })}
+                {p.types.map((x) => t(TYPE_NAME[x])).join(', ')} · {t('{n} months', { n: p.terms.join(' / ') })} · {t('{n}% interest a month', { n: p.fee_pct / 12 })} · {t('{n}% down', { n: p.min_down_pct })} · {t('up to {n}% of earnings', { n: p.share_pct })}
               </div>
               <div className="text-sm text-mut">{t('Needs {earn} a month and {n} months driving', { earn: money(p.min_earn_month), n: p.min_months_driving })}{p.needs_approval && ` · ${t('needs finance partner approval')}`}</div>
             </div>

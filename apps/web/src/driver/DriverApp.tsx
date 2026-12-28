@@ -85,7 +85,7 @@ function Opened() {
         <b className="min-w-0 flex-1 text-[17px] leading-6 font-semibold tracking-tight">{t(title)}</b>
         <div className="flex rounded-full bg-paper p-0.5 text-xs font-semibold" role="group" aria-label="Language / ភាសា">
           {([['en', 'EN'], ['km', 'ខ្មែរ']] as const).map(([code, label]) => (
-            <button key={code} onClick={() => setLang(code)} aria-pressed={lang === code} className={cx('h-8 rounded-full px-3', lang === code ? 'bg-white text-forest' : 'text-mut')}>{label}</button>
+            <button key={code} onClick={() => setLang(code)} aria-pressed={lang === code} className={cx('h-9 rounded-full px-3', lang === code ? 'bg-white text-forest' : 'text-mut')}>{label}</button>
           ))}
         </div>
         <button aria-label={t('Close EV360')} onClick={() => go(leave())} className="-mr-2 grid size-10 place-items-center text-xl text-mut">✕</button>
