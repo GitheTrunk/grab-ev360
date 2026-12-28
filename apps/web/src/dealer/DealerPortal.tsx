@@ -1,11 +1,11 @@
 import { useState } from 'react';
-import { api, dateTime, day, money, previewDaily, type DealerRequest, type DealerView, type DeclineReason } from '../api';
+import { api, dateTime, day, money, previewCost, type DealerRequest, type DealerView, type DeclineReason } from '../api';
 import { DECLINED } from '../driver/screens';
 import { useAction, useLive } from '../hooks';
 import { useT } from '../i18n';
-import { Button, Card, ErrorNote, Tag, VehiclePhoto } from '../ui';
+import { Button, Card, ErrorNote, Tag, TYPE_NAME, VehiclePhoto } from '../ui';
 
-const field = 'mt-1 w-full rounded-xl border border-line bg-white px-3 py-2 outline-none focus:border-brand focus:ring-1 focus:ring-brand';
+const field = 'mt-1 min-h-11 w-full rounded-xl border border-line bg-white px-3 py-2 outline-none focus:border-brand focus:ring-1 focus:ring-brand';
 
 function OfferForm({ r, onDone }: { r: DealerRequest; onDone: (v: DealerView) => void }) {
   const t = useT();
@@ -14,9 +14,9 @@ function OfferForm({ r, onDone }: { r: DealerRequest; onDone: (v: DealerView) =>
   const [tradein, setTradein] = useState(r.trade_in ? String(r.my_offer?.tradein_value ?? '') : '0');
   const [picked, setMonths] = useState(r.my_offer ? String(r.my_offer.months) : null);
   // Until the dealer picks a term: the shortest one within the driver's limit.
-  const months = picked ?? String(r.terms.find((m) => previewDaily(Number(price), Number(tradein), m, r) <= r.cap) ?? r.terms[r.terms.length - 1]);
+  const months = picked ?? String(r.terms.find((m) => previewCost(Number(price), Number(tradein), m, r).daily <= r.cap) ?? r.terms[r.terms.length - 1]);
   const ready = price !== '' && tradein !== '';
-  const daily = previewDaily(Number(price), Number(tradein), Number(months), r);
+  const { daily, monthly, cash } = previewCost(Number(price), Number(tradein), Number(months), r);
   const ok = daily <= r.cap;
 
   return (
@@ -35,7 +35,7 @@ function OfferForm({ r, onDone }: { r: DealerRequest; onDone: (v: DealerView) =>
       </div>
       {ready && (
         <div className="flex flex-wrap items-center justify-between gap-2 text-sm">
-          <span>{t('Driver pays')} <b>{money(daily, true)}{t('/day')}</b> · {t('{n}% interest a month', { n: r.fee_pct / 12 })}</span>
+          <span>{t('Driver pays')} <b>{money(monthly, true)}{t('/month')}</b> ({money(daily, true)}{t('/day')}){cash > 0 && <> · {t('{amount} cash at the start', { amount: money(cash) })}</>} · {t('{n}% interest a month', { n: r.fee_pct / 12 })}</span>
           <Tag tone={ok ? 'green' : 'red'}>{t(ok ? 'Under the driver’s limit ({cap}/day)' : 'Above the driver’s limit ({cap}/day)', { cap: money(r.cap, true) })}</Tag>
         </div>
       )}
@@ -160,7 +160,7 @@ export default function DealerPortal() {
     <div className="mx-auto max-w-2xl space-y-3">
       <div>
         <h1 className="text-xl font-bold">{v.dealer.name}</h1>
-        <div className="text-sm text-mut">{v.dealer.area} · {t('sells {types}', { types: v.dealer.types.join(', ') })}</div>
+        <div className="text-sm text-mut">{v.dealer.area} · {t('sells {types}', { types: v.dealer.types.map((x) => t(TYPE_NAME[x])).join(', ') })}</div>
       </div>
       <ErrorNote error={live.error && t(live.error)} />
       <h2 className="font-bold">{t('Requests from drivers')}</h2>

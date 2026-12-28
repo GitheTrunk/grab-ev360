@@ -192,7 +192,7 @@ function LangSwitch({ dark }: { dark?: boolean }) {
   return (
     <div className={cx('flex rounded-full p-0.5 text-xs font-semibold', dark ? 'bg-white/15' : 'bg-paper')} role="group" aria-label="Language / ភាសា">
       {([['en', 'EN'], ['km', 'ខ្មែរ']] as const).map(([code, label]) => (
-        <button key={code} onClick={() => setLang(code)} aria-pressed={lang === code} className={cx('h-8 rounded-full px-3', lang === code ? 'bg-white text-forest' : dark ? 'text-white/80' : 'text-mut')}>{label}</button>
+        <button key={code} onClick={() => setLang(code)} aria-pressed={lang === code} className={cx('h-9 rounded-full px-3', lang === code ? 'bg-white text-forest' : dark ? 'text-white/80' : 'text-mut')}>{label}</button>
       ))}
     </div>
   );
