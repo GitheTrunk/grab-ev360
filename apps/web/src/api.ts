@@ -6,33 +6,47 @@ export const API = (import.meta.env.VITE_API_URL as string | undefined)?.replace
 export const actingAs = (fallback: string) => new URLSearchParams(window.location.search).get('as') ?? fallback;
 
 export type VType = '2W' | '3W' | '4W';
-export type Stage = 'new' | 'requested' | 'accepted' | 'handover';
+export type Stage = 'new' | 'requested' | 'accepted' | 'handover' | 'completed';
 export type OfferStatus = 'sent' | 'accepted' | 'declined';
 
-export interface VehicleType { id: VType; label: string; ev_model: string; ev_price: number; fuel_month: number; elec_month: number; maint_fuel: number; maint_ev: number; range_km?: number | null; tradein_est?: number | null }
 export interface Driver {
-  id: string; name: string; type: VType; old_vehicle: string; old_year: number; earn_day: number; debt_day: number;
-  stage: Stage; offer_id: string | null; handover_at: string | null;
+  id: string; name: string; type: VType; old_vehicle: string; old_year: number; earn_day: number; debt_day: number; months_driving: number;
+  stage: Stage; offer_id: string | null; handover_at: string | null; handover_ok: boolean;
 }
-export interface DriverOffer {
+/** What the driver pays: worked out by the API. */
+export interface Cost { daily: number; monthly: number; cash_down: number; balance: number; total_fee: number }
+export interface Terms { product_id: string | null; fee_pct: number; min_down_pct: number; share_pct: number }
+export interface Plan extends Cost, Terms { product: string; price: number; tradein_value: number; months: number; cap: number; fits: boolean; short_by: number }
+export interface DriverOffer extends Cost, Terms {
   id: string; dealer: string; type: VType; ev_model: string; price: number; tradein_value: number; months: number;
-  status: OfferStatus; daily: number; affordable: boolean; months_needed: number | null;
+  status: OfferStatus; cap: number; affordable: boolean; months_needed: number | null;
+}
+export interface EvChoice {
+  id: string; type: VType; model: string; price: number; range_km: number; stock: number; covers_day: boolean | null;
+  savings: { fuel_month: number; ev_month: number; save_month: number };
+  plan: Plan | null; reason: 'no_product' | 'earnings' | 'months_driving' | null; need: number | null;
 }
 export interface DriverView {
-  driver: Driver; vehicle: VehicleType; usage: { days: number; trips_day: number; km_day: number } | null; savings: { fuel_month: number; ev_month: number; save_month: number };
-  cap: number;
-  plan: { price: number; tradein_value: number; months: number; daily: number; monthly: number; fits: boolean; short_by: number } | null; offers: DriverOffer[]; accepted: DriverOffer | null;
+  driver: Driver; usage: { days: number; trips_day: number; km_day: number } | null;
+  evs: EvChoice[]; ev: EvChoice | null; share_pct: number; cap: number; offers: DriverOffer[]; accepted: DriverOffer | null;
 }
-export interface DealerRequest {
-  id: string; vehicle: string; year: number; type: VType; status: 'open' | 'closed'; created_at: string; cap: number;
+export interface DealerRequest extends Terms {
+  id: string; vehicle: string; year: number; type: VType; old_type: VType; status: 'open' | 'closed'; created_at: string; cap: number; terms: number[];
+  ev: { model: string; price: number; stock: number } | null;
   my_offer: { id: string; ev_model: string; price: number; tradein_value: number; months: number; status: OfferStatus; daily: number } | null;
-  driver: string | null; handover_at: string | null;
+  driver: string | null; stage: Stage | null; handover_at: string | null; handover_ok: boolean;
 }
-export interface DealerView { dealer: { id: string; name: string; area: string; types: VType[] }; vehicle_types: VehicleType[]; requests: DealerRequest[] }
+export interface DealerView { dealer: { id: string; name: string; area: string; types: VType[] }; requests: DealerRequest[] }
+export interface Product {
+  id: string; name: string; types: VType[]; terms: number[]; min_down_pct: number; fee_pct: number;
+  min_earn_month: number; min_months_driving: number; share_pct: number; active: boolean;
+}
+export interface Ev { id: string; type: VType; model: string; price: number; range_km: number; stock: number }
 export interface StaffView {
-  totals: { requests: number; waiting: number; accepted: number; handovers: number };
-  requests: { id: string; created_at: string; driver: string; type: VType; vehicle: string; year: number; stage: Stage; offers: number; dealer: string | null; handover_at: string | null }[];
+  totals: { requests: number; waiting: number; accepted: number; completed: number };
+  requests: { id: string; created_at: string; driver: string; type: VType; vehicle: string; year: number; ev: string | null; save_month: number | null; stage: Stage; offers: number; dealer: string | null; handover_at: string | null }[];
   events: { id: string; created_at: string; actor: string; text: string }[];
+  products: Product[]; evs: Ev[];
 }
 
 async function call<T>(path: string, init?: RequestInit): Promise<T> {
@@ -44,19 +58,34 @@ async function call<T>(path: string, init?: RequestInit): Promise<T> {
   if (!res.ok) throw new Error(body?.message ?? `Request failed (${res.status})`);
   return body as T;
 }
-const post = <T,>(path: string, data?: unknown) => call<T>(path, { method: 'POST', body: JSON.stringify(data ?? {}) });
+const send = (method: string) => <T,>(path: string, data?: unknown) => call<T>(path, { method, body: JSON.stringify(data ?? {}) });
+const post = send('POST');
+const patch = send('PATCH');
 
 export const api = {
   driver: (id: string) => call<DriverView>(`/drivers/${id}`),
-  requestOffers: (id: string) => post<DriverView>(`/drivers/${id}/request`),
+  requestOffers: (id: string, evId: string) => post<DriverView>(`/drivers/${id}/request`, { evId }),
   acceptOffer: (id: string, offerId: string) => post<DriverView>(`/drivers/${id}/offers/${offerId}/accept`),
   proposeHandover: (id: string, at: string) => post<DriverView>(`/drivers/${id}/handover`, { at }),
 
   dealer: (id: string) => call<DealerView>(`/dealers/${id}`),
   sendOffer: (id: string, data: { requestId: string; price: number; tradeinValue: number; months: number }) => post<DealerView>(`/dealers/${id}/offers`, data),
+  confirmHandover: (id: string, requestId: string, at: string) => post<DealerView>(`/dealers/${id}/requests/${requestId}/confirm`, { at }),
+  completeHandover: (id: string, requestId: string) => post<DealerView>(`/dealers/${id}/requests/${requestId}/complete`),
 
   staff: () => call<StaffView>('/staff'),
+  addProduct: (data: Omit<Product, 'id'>) => post<StaffView>('/staff/products', data),
+  editProduct: (id: string, data: Partial<Omit<Product, 'id'>>) => patch<StaffView>(`/staff/products/${id}`, data),
+  editEv: (id: string, data: { stock?: number; price?: number }) => patch<StaffView>(`/staff/evs/${id}`, data),
 };
+
+const WORK_DAYS = 26;
+/** A preview while a dealer types. Same sum as dailyPayment in apps/api/src/rules.ts, which has the final say. */
+export function previewDaily(price: number, tradein: number, months: number, x: Terms) {
+  const owed = price - tradein - Math.max(0, (price * x.min_down_pct) / 100 - tradein);
+  const r = x.fee_pct / 1200;
+  return Math.round((owed * (r === 0 ? 1 / months : r / (1 - (1 + r) ** -months)) * 100) / WORK_DAYS) / 100;
+}
 
 export const money = (n: number, cents = false) => '$' + (cents ? n.toFixed(2) : Math.round(n).toLocaleString('en-US'));
 

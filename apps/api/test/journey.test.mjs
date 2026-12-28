@@ -5,19 +5,23 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { createStore, MemoryStore } from '../dist/store.js';
 import { Ev360Service } from '../dist/ev360.service.js';
-import { dailyPayment, monthsToAfford, safeLimit } from '../dist/rules.js';
+import { bestPlan, dailyPayment, monthsToAfford, safeLimit } from '../dist/rules.js';
 import { testDataSql } from '../scripts/test-data-sql.mjs';
 import { localDatabase } from './supabase-local.mjs';
 
 const DRIVER = 'drv_test_1'; // 3W, earns $38 a day, pays $5 a day on another loan
 const DEALER = 'dlr_test_a';
 const OTHER = 'dlr_test_b';
+const EV = 'ev_test_3w_a'; // $5,000. The test product asks 20% down and an 18% yearly fee
 const tomorrow = () => new Date(Date.now() + 86_400_000).toISOString();
 
 test('rules: daily payment and 30% safe limit', () => {
   assert.equal(dailyPayment({ price: 5000, tradein_value: 1600, months: 24 }), 5.45);
+  assert.equal(dailyPayment({ price: 5000, tradein_value: 1600, months: 36, fee_pct: 18 }), 4.73, 'with a yearly fee on what is still owed');
   assert.equal(safeLimit({ earn_day: 38, debt_day: 5 }), 6.4);
   assert.equal(safeLimit({ earn_day: 20, debt_day: 10 }), 0, 'never negative');
+  assert.equal(safeLimit({ earn_day: 38, debt_day: 5 }, 20), 2.6, 'a product may be stricter');
+  assert.equal(safeLimit({ earn_day: 38, debt_day: 5 }, 60), 6.4, 'but never looser than 30%');
 });
 
 const stores = {
@@ -30,7 +34,7 @@ for (const [kind, newStore] of Object.entries(stores)) {
 
   async function withRequest() {
     const svc = await setup();
-    await svc.requestOffers(DRIVER);
+    await svc.requestOffers(DRIVER, EV);
     return { svc, requestId: (await svc.dealerView(DEALER)).requests[0].id };
   }
 
@@ -38,17 +42,18 @@ for (const [kind, newStore] of Object.entries(stores)) {
     const svc = await setup();
     let d = await svc.driverView(DRIVER);
     assert.equal(d.driver.stage, 'new');
-    assert.equal(d.savings.save_month, 91);
+    assert.equal(d.ev, null);
+    assert.equal(d.evs[0].savings.save_month, 91);
 
-    d = await svc.requestOffers(DRIVER);
+    d = await svc.requestOffers(DRIVER, EV);
     assert.equal(d.driver.stage, 'requested');
     assert.equal(d.offers.length, 0, 'offers only come from dealers');
 
     const requestId = (await svc.dealerView(DEALER)).requests[0].id;
-    await svc.sendOffer(DEALER, { requestId, price: 5000, tradeinValue: 1600, months: 24 });
-    await svc.sendOffer(OTHER, { requestId, price: 5000, tradeinValue: 1500, months: 24 });
+    await svc.sendOffer(DEALER, { requestId, price: 5000, tradeinValue: 1600, months: 36 });
+    await svc.sendOffer(OTHER, { requestId, price: 5000, tradeinValue: 1500, months: 36 });
     d = await svc.driverView(DRIVER);
-    assert.deepEqual(d.offers.map((o) => o.daily), [5.45, 5.61], 'cheapest first');
+    assert.deepEqual(d.offers.map((o) => o.daily), [4.73, 4.87], 'cheapest first');
 
     d = await svc.acceptOffer(DRIVER, d.offers[0].id);
     assert.equal(d.driver.stage, 'accepted');
@@ -56,7 +61,19 @@ for (const [kind, newStore] of Object.entries(stores)) {
 
     d = await svc.proposeHandover(DRIVER, { at: tomorrow() });
     assert.equal(d.driver.stage, 'handover');
-    assert.deepEqual((await svc.staffView()).totals, { requests: 1, waiting: 0, accepted: 1, handovers: 1 });
+    await assert.rejects(svc.completeHandover(DEALER, requestId), /Confirm the handover/);
+    await assert.rejects(svc.confirmHandover(OTHER, requestId, d.driver.handover_at), /not found/, 'only the dealer who won');
+    await assert.rejects(svc.confirmHandover(DEALER, requestId, tomorrow() + 'x'), /changed the time/);
+    let v = await svc.confirmHandover(DEALER, requestId, d.driver.handover_at);
+    assert.equal(v.requests[0].handover_ok, true);
+    await assert.rejects(svc.proposeHandover(DRIVER, { at: tomorrow() }), /already confirmed/);
+    v = await svc.completeHandover(DEALER, requestId);
+    assert.equal(v.requests[0].stage, 'completed');
+    assert.equal(v.requests[0].ev.stock, 4, 'one fewer in stock');
+    await assert.rejects(svc.completeHandover(DEALER, requestId), /Confirm the handover/, 'only once');
+    const staff = await svc.staffView();
+    assert.deepEqual(staff.totals, { requests: 1, waiting: 0, accepted: 1, completed: 1 });
+    assert.equal(staff.requests[0].save_month, 91);
   });
 
   test(`${kind}: offers above the 30% limit are refused`, async () => {
@@ -64,23 +81,23 @@ for (const [kind, newStore] of Object.entries(stores)) {
     await svc.sendOffer(DEALER, { requestId, price: 9000, tradeinValue: 0, months: 12 });
     const [offer] = (await svc.driverView(DRIVER)).offers;
     assert.equal(offer.affordable, false);
-    await assert.rejects(svc.acceptOffer(DRIVER, offer.id), /30%/);
+    await assert.rejects(svc.acceptOffer(DRIVER, offer.id), /safe limit/);
   });
 
   test(`${kind}: only one offer can be accepted, and the request then closes`, async () => {
     const { svc, requestId } = await withRequest();
-    for (const id of [DEALER, OTHER]) await svc.sendOffer(id, { requestId, price: 5000, tradeinValue: 1600, months: 24 });
+    for (const id of [DEALER, OTHER]) await svc.sendOffer(id, { requestId, price: 5000, tradeinValue: 1600, months: 36 });
     const [first, second] = (await svc.driverView(DRIVER)).offers;
     await svc.acceptOffer(DRIVER, first.id);
     await assert.rejects(svc.acceptOffer(DRIVER, second.id), /already accepted/);
-    await assert.rejects(svc.sendOffer(OTHER, { requestId, price: 4000, tradeinValue: 1600, months: 24 }), /closed/);
-    await assert.rejects(svc.requestOffers(DRIVER), /already asked/);
+    await assert.rejects(svc.sendOffer(OTHER, { requestId, price: 4000, tradeinValue: 1600, months: 36 }), /closed/);
+    await assert.rejects(svc.requestOffers(DRIVER, EV), /already asked/);
   });
 
   test(`${kind}: a dealer can change an offer without creating a second one`, async () => {
     const { svc, requestId } = await withRequest();
-    await svc.sendOffer(DEALER, { requestId, price: 5000, tradeinValue: 1500, months: 24 });
-    await svc.sendOffer(DEALER, { requestId, price: 5000, tradeinValue: 1700, months: 24 });
+    await svc.sendOffer(DEALER, { requestId, price: 5000, tradeinValue: 1500, months: 36 });
+    await svc.sendOffer(DEALER, { requestId, price: 5000, tradeinValue: 1700, months: 36 });
     const { offers } = await svc.driverView(DRIVER);
     assert.equal(offers.length, 1);
     assert.equal(offers[0].tradein_value, 1700);
@@ -88,7 +105,7 @@ for (const [kind, newStore] of Object.entries(stores)) {
 
   test(`${kind}: privacy: a dealer learns who the driver is only after winning`, async () => {
     const { svc, requestId } = await withRequest();
-    for (const id of [DEALER, OTHER]) await svc.sendOffer(id, { requestId, price: 5000, tradeinValue: 1600, months: 24 });
+    for (const id of [DEALER, OTHER]) await svc.sendOffer(id, { requestId, price: 5000, tradeinValue: 1600, months: 36 });
     const before = JSON.stringify(await svc.dealerView(DEALER));
     assert.ok(!before.includes('Dara') && !before.includes(DRIVER) && !before.includes('earn_day'));
 
@@ -101,15 +118,15 @@ for (const [kind, newStore] of Object.entries(stores)) {
   test(`${kind}: dealers only see and answer requests for vehicles they sell`, async () => {
     const { svc, requestId } = await withRequest(); // a 3W request; dealer C sells 4W
     assert.equal((await svc.dealerView('dlr_test_c')).requests.length, 0);
-    await assert.rejects(svc.sendOffer('dlr_test_c', { requestId, price: 5000, tradeinValue: 0, months: 24 }), /not found/);
+    await assert.rejects(svc.sendOffer('dlr_test_c', { requestId, price: 5000, tradeinValue: 0, months: 36 }), /not found/);
   });
 
   test(`${kind}: bad input is refused`, async () => {
     const { svc, requestId } = await withRequest();
-    await assert.rejects(svc.sendOffer(DEALER, { requestId, price: 'abc', tradeinValue: 0, months: 24 }), /price/);
-    await assert.rejects(svc.sendOffer(DEALER, { requestId, price: 5000, tradeinValue: 6000, months: 24 }), /tradeinValue/);
+    await assert.rejects(svc.sendOffer(DEALER, { requestId, price: 'abc', tradeinValue: 0, months: 36 }), /price/);
+    await assert.rejects(svc.sendOffer(DEALER, { requestId, price: 5000, tradeinValue: 6000, months: 36 }), /tradeinValue/);
     await assert.rejects(svc.proposeHandover(DRIVER, { at: tomorrow() }), /Accept an offer/);
-    await svc.sendOffer(DEALER, { requestId, price: 5000, tradeinValue: 1600, months: 24 });
+    await svc.sendOffer(DEALER, { requestId, price: 5000, tradeinValue: 1600, months: 36 });
     const [offer] = (await svc.driverView(DRIVER)).offers;
     await svc.acceptOffer(DRIVER, offer.id);
     await assert.rejects(svc.proposeHandover(DRIVER, { at: '2020-01-01T09:00:00Z' }), /future/);
@@ -118,7 +135,7 @@ for (const [kind, newStore] of Object.entries(stores)) {
 
   test(`${kind}: two accepts at the same moment leave one accepted offer`, async () => {
     const { svc, requestId } = await withRequest();
-    for (const id of [DEALER, OTHER]) await svc.sendOffer(id, { requestId, price: 5000, tradeinValue: 1600, months: 24 });
+    for (const id of [DEALER, OTHER]) await svc.sendOffer(id, { requestId, price: 5000, tradeinValue: 1600, months: 36 });
     const { offers } = await svc.driverView(DRIVER);
     const results = await Promise.allSettled(offers.map((o) => svc.acceptOffer(DRIVER, o.id)));
     assert.deepEqual(results.map((r) => r.status).sort(), ['fulfilled', 'rejected']);
@@ -129,7 +146,7 @@ for (const [kind, newStore] of Object.entries(stores)) {
 
   test(`${kind}: a double tap makes one request`, async () => {
     const svc = await setup();
-    const results = await Promise.allSettled([svc.requestOffers(DRIVER), svc.requestOffers(DRIVER)]);
+    const results = await Promise.allSettled([svc.requestOffers(DRIVER, EV), svc.requestOffers(DRIVER, EV)]);
     assert.deepEqual(results.map((r) => r.status).sort(), ['fulfilled', 'rejected']);
     assert.equal((await svc.dealerView(DEALER)).requests.length, 1);
   });
@@ -137,13 +154,97 @@ for (const [kind, newStore] of Object.entries(stores)) {
   test(`${kind}: an offer whose terms changed after the 30% check is not accepted`, async () => {
     const store = await newStore();
     const svc = new Ev360Service(store);
-    await svc.requestOffers(DRIVER);
+    await svc.requestOffers(DRIVER, EV);
     const requestId = (await svc.dealerView(DEALER)).requests[0].id;
-    await svc.sendOffer(DEALER, { requestId, price: 5000, tradeinValue: 1600, months: 24 });
+    await svc.sendOffer(DEALER, { requestId, price: 5000, tradeinValue: 1600, months: 36 });
     const [checked] = await store.all('offers');
     await svc.sendOffer(DEALER, { requestId, price: 9000, tradeinValue: 0, months: 12 });
     assert.equal(await store.accept(checked), 'changed');
     assert.equal((await svc.driverView(DRIVER)).driver.stage, 'requested');
+  });
+
+  test(`${kind}: drivers see EVs in stock, their own type and enough range first`, async () => {
+    const svc = await setup();
+    const d = await svc.driverView('drv_test_3'); // drives about 78 km a day
+    assert.deepEqual(d.evs.filter((e) => e.type === '3W').map((e) => [e.model, e.covers_day]), [
+      ['Test E-tuk-tuk', true], ['Test E-tuk-tuk Plus', true], ['Test E-tuk-tuk Mini', false],
+    ]);
+    assert.equal(d.evs[0].type, '3W');
+    await assert.rejects(svc.requestOffers('drv_test_3', 'ev_test_3w_d'), /out of stock/);
+    await assert.rejects(svc.requestOffers('drv_test_3', undefined), /Choose an EV/);
+    await svc.editEv('ev_test_3w_d', { stock: 2 });
+    assert.ok((await svc.driverView('drv_test_3')).evs.some((e) => e.id === 'ev_test_3w_d'));
+  });
+
+  test(`${kind}: a driver may change vehicle type, and the right dealers are asked`, async () => {
+    const svc = await setup();
+    await svc.requestOffers(DRIVER, 'ev_test_4w_a');
+    assert.equal((await svc.dealerView(DEALER)).requests.length, 0, 'sells no cars');
+    const [r] = (await svc.dealerView('dlr_test_c')).requests;
+    assert.deepEqual([r.type, r.old_type, r.ev.model], ['4W', '3W', 'Test E-car City']);
+  });
+
+  test(`${kind}: a product change shows in the plan at once, but not in a running trade-in`, async () => {
+    const svc = await setup();
+    const planOf = async (id) => (await svc.driverView(id)).evs[0].plan;
+    const before = await planOf('drv_test_3');
+    assert.deepEqual([before.product, before.months, before.fee_pct, before.cash_down], ['Test Standard plan', 36, 18, 50]);
+
+    await svc.requestOffers(DRIVER, EV);
+    const requestId = (await svc.dealerView(DEALER)).requests[0].id;
+    const staff = await svc.editProduct('prd_test_standard', { fee_pct: 0, terms: [48, 24, 24] });
+    assert.deepEqual(staff.products[0].terms, [24, 48], 'sorted, without doubles');
+    const after = await planOf('drv_test_3');
+    assert.deepEqual([after.months, after.fee_pct, after.total_fee], [48, 0, 0]);
+
+    await svc.sendOffer(DEALER, { requestId, price: 5000, tradeinValue: 1600, months: 36 });
+    assert.equal((await svc.driverView(DRIVER)).offers[0].fee_pct, 18);
+    await assert.rejects(svc.sendOffer(DEALER, { requestId, price: 5000, tradeinValue: 1600, months: 30 }), /months must be one of/);
+
+    await svc.editProduct('prd_test_standard', { active: false });
+    const none = (await svc.driverView('drv_test_3')).evs[0];
+    assert.deepEqual([none.plan, none.reason], [null, 'no_product']);
+    await assert.rejects(svc.requestOffers('drv_test_3', EV), /No repayment plan/);
+  });
+
+  test(`${kind}: staff can add a product, and bad settings are refused`, async () => {
+    const svc = await setup();
+    const good = { name: 'Short plan', types: ['3W'], terms: [6, 12], min_down_pct: 10, fee_pct: 12, min_earn_month: 100, min_months_driving: 0, share_pct: 25, active: true };
+    assert.equal((await svc.addProduct(good)).products.length, 3);
+    for (const [bad, message] of [[{ fee_pct: 19 }, /fee_pct/], [{ share_pct: 31 }, /share_pct/], [{ terms: [] }, /term/], [{ terms: [6.5] }, /whole/], [{ types: ['5W'] }, /vehicle type/], [{ name: ' ' }, /name/]]) {
+      await assert.rejects(svc.addProduct({ ...good, ...bad }), message);
+    }
+    await assert.rejects(svc.editProduct('nobody', {}), /not found/);
+    await assert.rejects(svc.editEv(EV, { stock: -1 }), /stock/);
+  });
+
+  test(`${kind}: the comparison a driver saw is kept with its prices`, async () => {
+    const store = await newStore();
+    const svc = new Ev360Service(store);
+    const seen = (await svc.driverView('drv_test_3')).evs[0].savings;
+    await svc.requestOffers('drv_test_3', EV);
+    await store.update('energy_prices', 'current', { fuel_litre: 2, kwh: 0.5 });
+    const [kept] = await store.all('comparisons');
+    assert.deepEqual([kept.fuel_litre, kept.kwh, kept.save_month], [1.05, 0.2, seen.save_month]);
+    assert.deepEqual((await svc.driverView('drv_test_3')).ev.savings, seen);
+  });
+
+  test(`${kind}: the last EV in stock is handed over only once`, async () => {
+    const svc = await setup();
+    await svc.editEv(EV, { stock: 1 });
+    const ids = [];
+    for (const driver of [DRIVER, 'drv_test_3']) {
+      await svc.requestOffers(driver, EV);
+      const requestId = (await svc.dealerView(DEALER)).requests.find((r) => r.status === 'open').id;
+      await svc.sendOffer(DEALER, { requestId, price: 5000, tradeinValue: 1600, months: 48 });
+      await svc.acceptOffer(driver, (await svc.driverView(driver)).offers[0].id);
+      const d = await svc.proposeHandover(driver, { at: tomorrow() });
+      await svc.confirmHandover(DEALER, requestId, d.driver.handover_at);
+      ids.push(requestId);
+    }
+    const results = await Promise.allSettled(ids.map((x) => svc.completeHandover(DEALER, x)));
+    assert.deepEqual(results.map((r) => r.status).sort(), ['fulfilled', 'rejected']);
+    assert.equal((await svc.staffView()).evs.find((e) => e.id === EV).stock, 0);
   });
 }
 
@@ -179,10 +280,11 @@ test('database: browsers cannot read tables or accept offers', async () => {
   const { pg } = await localDatabase();
   for (const role of ['anon', 'authenticated']) {
     await pg.exec(`reset role; set role ${role}`);
-    for (const table of ['vehicle_types', 'dealers', 'drivers', 'requests', 'offers', 'events', 'driver_days']) {
+    for (const table of ['vehicle_types', 'dealers', 'drivers', 'requests', 'offers', 'events', 'driver_days', 'evs', 'energy_prices', 'products', 'comparisons']) {
       await assert.rejects(pg.query(`select * from public.${table}`), /permission denied/, `${role} ${table}`);
     }
     await assert.rejects(pg.query("select public.ev360_accept_offer('a', 'b', 1, 1, 1)"), /permission denied/);
+    await assert.rejects(pg.query("select public.ev360_complete_handover('a')"), /permission denied/);
   }
 });
 
@@ -190,20 +292,37 @@ test('supabase/test-data.sql is up to date (run pnpm seed:sql)', () => {
   assert.equal(readFileSync(new URL('../../../supabase/test-data.sql', import.meta.url), 'utf8'), testDataSql());
 });
 
-test('rules: months needed to fit the safe limit', () => {
+test('rules: the shortest allowed term within the safe limit', () => {
   const driver = { earn_day: 38, debt_day: 5 }; // limit 6.40 a day
-  const offer = { price: 5000, tradein_value: 1000 };
-  const months = monthsToAfford(offer, driver);
-  assert.ok(dailyPayment({ ...offer, months }) <= safeLimit(driver));
-  assert.ok(dailyPayment({ ...offer, months: months - 1 }) > safeLimit(driver), 'one month less is too much');
-  assert.equal(monthsToAfford(offer, { earn_day: 20, debt_day: 10 }), null);
+  const offer = { price: 5000, tradein_value: 1000, fee_pct: 18 };
+  assert.equal(monthsToAfford(offer, driver, [48, 24, 36]), 36);
+  assert.ok(dailyPayment({ ...offer, months: 24 }) > safeLimit(driver), 'the shorter term is too much');
+  assert.equal(monthsToAfford(offer, { earn_day: 20, debt_day: 10 }, [48]), null);
 });
 
-test('rules: estimated plan takes the shortest term that fits', async () => {
-  const { estimatePlan } = await import('../dist/rules.js');
-  const fits = estimatePlan(5000, 1600, { earn_day: 38, debt_day: 5 });
-  assert.deepEqual([fits.months, fits.daily, fits.fits], [24, 5.45, true]);
-  assert.equal(estimatePlan(28900, 6000, { earn_day: 40, debt_day: 0 }).fits, false);
+const STANDARD = { id: 'p', name: 'Standard', types: ['3W', '4W'], terms: [12, 24, 36], min_down_pct: 20, fee_pct: 18, min_earn_month: 200, min_months_driving: 6, share_pct: 30, active: true };
+const DARA = { earn_day: 38, debt_day: 5, months_driving: 24 };
+
+test('rules: the best plan is the shortest that fits, then the cheapest', () => {
+  const { plan } = bestPlan(5000, 1600, '3W', DARA, [STANDARD]);
+  assert.deepEqual([plan.months, plan.daily, plan.fits, plan.cash_down], [36, 4.73, true, 0]);
+  const cheaper = { ...STANDARD, id: 'q', fee_pct: 9 };
+  assert.deepEqual([bestPlan(5000, 1600, '3W', DARA, [STANDARD, cheaper]).plan].map((p) => [p.product_id, p.months]), [['q', 24]]);
+  assert.equal(bestPlan(5000, 6000, '3W', DARA, [STANDARD]).plan.balance, 0, 'a trade-in worth more than the EV');
+});
+
+test('rules: cash is only needed when the trade-in is less than the down payment', () => {
+  const { plan } = bestPlan(5000, 950, '3W', { ...DARA, debt_day: 0 }, [STANDARD]);
+  assert.deepEqual([plan.cash_down, plan.balance], [50, 4000]);
+  assert.equal(plan.total_fee, Math.round((plan.monthly * plan.months - 4000) * 100) / 100);
+});
+
+test('rules: without a product for this driver, the plan says why', () => {
+  const why = (d, p = {}) => { const r = bestPlan(5000, 1600, '3W', { ...DARA, ...d }, [{ ...STANDARD, ...p }]); return [r.plan, r.reason, r.need]; };
+  assert.deepEqual(why({}, { active: false }), [null, 'no_product', null]);
+  assert.deepEqual(why({}, { types: ['2W'] }), [null, 'no_product', null]);
+  assert.deepEqual(why({ earn_day: 5 }), [null, 'earnings', 200]);
+  assert.deepEqual(why({ months_driving: 5 }), [null, 'months_driving', 6]);
 });
 
 test('each synthetic driver gets estimates from their own records', async () => {
@@ -213,15 +332,16 @@ test('each synthetic driver gets estimates from their own records', async () => 
   const service = new Ev360Service(new MemoryStore(devData()));
   const [a, b] = await Promise.all(['drv_test_3', 'drv_test_6'].map((id) => service.driverView(id)));
   assert.equal(a.usage.days, 26);
-  assert.notDeepEqual([a.usage, a.savings], [b.usage, b.savings]);
+  assert.notDeepEqual([a.usage, a.evs[0].savings], [b.usage, b.evs[0].savings]);
   assert.deepEqual(devData(), devData(), 'the same data every time');
 });
 
-test('when no plan fits, the gap says how much lower the balance must be', async () => {
-  const { estimatePlan, safeLimit } = await import('../dist/rules.js');
-  const driver = { earn_day: 30, debt_day: 4 };
-  const plan = estimatePlan(28900, 6000, driver);
-  assert.equal(plan.fits, false);
-  assert.ok(estimatePlan(28900 - plan.short_by, 6000, driver).fits);
-  assert.equal(estimatePlan(2400, 400, driver).short_by, 0);
+test('when no plan fits, the gap says how much lower the price must be', () => {
+  for (const tradein of [6000, 500]) { // above and below the 20% down payment
+    const at = (price) => bestPlan(price, tradein, '4W', { earn_day: 30, debt_day: 4, months_driving: 24 }, [STANDARD]).plan;
+    const plan = at(28900);
+    assert.equal(plan.fits, false);
+    assert.ok(at(28900 - plan.short_by).fits);
+    assert.ok(!at(28900 - plan.short_by + 25).fits, 'and not much more than needed');
+  }
 });

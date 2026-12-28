@@ -1,4 +1,4 @@
-import { Body, Controller, Get, HttpCode, Inject, Param, Post } from '@nestjs/common';
+import { Body, Controller, Get, HttpCode, Inject, Param, Patch, Post } from '@nestjs/common';
 import { Ev360Service } from './ev360.service.js';
 
 // NOT SAFE FOR REAL USERS YET: ids come from the address, so anyone can act as anyone.
@@ -26,8 +26,8 @@ export class DriverController {
 
   @Post('request')
   @HttpCode(200)
-  request(@Param('id') id: string) {
-    return this.svc.requestOffers(id);
+  request(@Param('id') id: string, @Body() body: { evId?: unknown }) {
+    return this.svc.requestOffers(id, body?.evId);
   }
 
   @Post('offers/:offerId/accept')
@@ -57,6 +57,18 @@ export class DealerController {
   offer(@Param('id') id: string, @Body() body: Record<string, unknown>) {
     return this.svc.sendOffer(id, body ?? {});
   }
+
+  @Post('requests/:requestId/confirm')
+  @HttpCode(200)
+  confirm(@Param('id') id: string, @Param('requestId') requestId: string, @Body() body: { at?: unknown }) {
+    return this.svc.confirmHandover(id, requestId, body?.at);
+  }
+
+  @Post('requests/:requestId/complete')
+  @HttpCode(200)
+  complete(@Param('id') id: string, @Param('requestId') requestId: string) {
+    return this.svc.completeHandover(id, requestId);
+  }
 }
 
 @Controller('staff')
@@ -66,5 +78,21 @@ export class StaffController {
   @Get()
   view() {
     return this.svc.staffView();
+  }
+
+  @Post('products')
+  @HttpCode(200)
+  addProduct(@Body() body: Record<string, unknown>) {
+    return this.svc.addProduct(body ?? {});
+  }
+
+  @Patch('products/:id')
+  editProduct(@Param('id') id: string, @Body() body: Record<string, unknown>) {
+    return this.svc.editProduct(id, body ?? {});
+  }
+
+  @Patch('evs/:id')
+  editEv(@Param('id') id: string, @Body() body: Record<string, unknown>) {
+    return this.svc.editEv(id, body ?? {});
   }
 }

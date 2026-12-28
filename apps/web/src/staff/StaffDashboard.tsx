@@ -1,13 +1,15 @@
-import { api, dateTime, type Stage } from '../api';
+import { api, dateTime, money, type Stage } from '../api';
 import { useLive } from '../hooks';
 import { useT } from '../i18n';
 import { Card, ErrorNote, Tag } from '../ui';
+import { Products, Stock } from './Products';
 
 const STAGE: Record<Stage, [string, 'grey' | 'sun' | 'blue' | 'green']> = {
   new: ['New', 'grey'],
   requested: ['Waiting for a choice', 'sun'],
   accepted: ['Offer accepted', 'blue'],
-  handover: ['Handover proposed', 'green'],
+  handover: ['Handover proposed', 'blue'],
+  completed: ['Completed', 'green'],
 };
 
 export default function StaffDashboard() {
@@ -19,7 +21,7 @@ export default function StaffDashboard() {
     ['Requests', v.totals.requests],
     ['Without an offer', v.totals.waiting],
     ['Offers accepted', v.totals.accepted],
-    ['Handovers proposed', v.totals.handovers],
+    ['Completed', v.totals.completed],
   ];
   return (
     <div className="space-y-4">
@@ -28,14 +30,19 @@ export default function StaffDashboard() {
       <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
         {totals.map(([label, n]) => <Card key={label}><div className="text-3xl font-bold">{n}</div><div className="text-sm text-mut">{t(label)}</div></Card>)}
       </div>
+      <Products products={v.products} onDone={live.setData} />
+      <Stock evs={v.evs} onDone={live.setData} />
       <Card className="overflow-x-auto">
+        <b>{t('Requests')}</b>
         <table className="w-full text-left text-sm">
-          <thead className="text-mut"><tr>{['Driver', 'Vehicle', 'Offers', 'Dealer', 'Status', 'Asked on'].map((h) => <th key={h} className="whitespace-nowrap py-1 pr-4 font-semibold">{t(h)}</th>)}</tr></thead>
+          <thead className="text-mut"><tr>{['Driver', 'Vehicle', 'EV', 'Estimated saving', 'Offers', 'Dealer', 'Status', 'Asked on'].map((h) => <th key={h} className="whitespace-nowrap py-1 pr-4 font-semibold">{t(h)}</th>)}</tr></thead>
           <tbody>
             {v.requests.map((r) => (
               <tr key={r.id} className="border-t border-line">
                 <td className="py-2 pr-4 font-semibold">{r.driver}</td>
                 <td className="pr-4">{r.type} · {r.year} {r.vehicle}</td>
+                <td className="pr-4">{r.ev ?? '–'}</td>
+                <td className="pr-4">{r.save_month === null ? '–' : `${money(r.save_month)}${t('/month')}`}</td>
                 <td className="pr-4">{r.offers}</td>
                 <td className="pr-4">{r.dealer ?? '–'}</td>
                 <td className="pr-4"><Tag tone={STAGE[r.stage][1]}>{t(STAGE[r.stage][0])}</Tag></td>

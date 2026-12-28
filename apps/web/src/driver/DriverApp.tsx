@@ -6,13 +6,13 @@ import { cx, ErrorNote } from '../ui';
 import { Handover, Offers, Savings, type ScreenProps } from './screens';
 
 const STEPS = [
-  { id: 'savings', label: 'Savings', Screen: Savings, from: ['new', 'requested', 'accepted', 'handover'] },
-  { id: 'offers', label: 'Offers', Screen: Offers, from: ['requested', 'accepted', 'handover'] },
-  { id: 'handover', label: 'Handover', Screen: Handover, from: ['accepted', 'handover'] },
+  { id: 'savings', label: 'Savings', Screen: Savings, from: ['new', 'requested', 'accepted', 'handover', 'completed'] },
+  { id: 'offers', label: 'Offers', Screen: Offers, from: ['requested', 'accepted', 'handover', 'completed'] },
+  { id: 'handover', label: 'Handover', Screen: Handover, from: ['accepted', 'handover', 'completed'] },
 ] as const;
 type StepId = (typeof STEPS)[number]['id'];
 
-const START: Record<Stage, StepId> = { new: 'savings', requested: 'offers', accepted: 'handover', handover: 'handover' };
+const START: Record<Stage, StepId> = { new: 'savings', requested: 'offers', accepted: 'handover', handover: 'handover', completed: 'handover' };
 
 /** The driver's phone pages: savings, then offers, then handover. A step opens once the one before it is done. */
 export default function DriverApp() {
@@ -22,6 +22,7 @@ export default function DriverApp() {
   const action = useAction();
   const [picked, setPicked] = useState<StepId | null>(null);
   const [page, setPage] = useState(1);
+  const [evId, setEvId] = useState<string | null>(null);
   const { lang, setLang } = useLang();
   const v = live.data;
 
@@ -32,6 +33,9 @@ export default function DriverApp() {
     v,
     page,
     setPage,
+    // Until the driver picks one, the first EV: their own type, with enough range.
+    ev: v.ev ?? v.evs.find((e) => e.id === evId) ?? v.evs.find((e) => e.type === v.driver.type) ?? null,
+    pickEv: setEvId,
     go: setPicked,
     busy: action.busy,
     act: async (fn) => {
