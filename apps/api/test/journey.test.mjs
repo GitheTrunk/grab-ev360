@@ -6,6 +6,7 @@ import { readFileSync } from 'node:fs';
 import { createStore, MemoryStore } from '../dist/store.js';
 import { Ev360Service } from '../dist/ev360.service.js';
 import { bestPlan, dailyPayment, monthsToAfford, safeLimit } from '../dist/rules.js';
+import { driverFrom, issueCode, redeem } from '../dist/session.js';
 import { testDataSql } from '../scripts/test-data-sql.mjs';
 import { localDatabase } from './supabase-local.mjs';
 
@@ -207,6 +208,28 @@ for (const [kind, newStore] of Object.entries(stores)) {
     await assert.rejects(svc.requestOffers('drv_test_3', EV), /No repayment plan/);
   });
 
+  test(`${kind}: loans paid elsewhere lower the safe limit, until dealers are asked`, async () => {
+    const svc = await setup();
+    const before = await svc.driverView('drv_test_3');
+    const after = await svc.setOtherLoans('drv_test_3', 1.5);
+    assert.equal(after.cap, Math.round((before.cap - 1.5) * 100) / 100);
+    assert.ok(after.evs[0].plan.months > before.evs[0].plan.months, 'a longer plan is needed');
+    await assert.rejects(svc.setOtherLoans('drv_test_3', -1), /perDay/);
+    await svc.requestOffers('drv_test_3', EV);
+    await assert.rejects(svc.setOtherLoans('drv_test_3', 0), /already asked/);
+  });
+
+  test(`${kind}: the driver app shows its own records and EV360 news, not EV360's sums`, async () => {
+    const svc = await setup();
+    const home = await svc.hostHome('drv_test_3');
+    assert.deepEqual([home.days.length, home.days[0].day, home.ev360.stage], [26, 1, 'new']);
+    assert.ok(!('fuel_cost' in home.days[0]), 'a ride platform does not know what fuel was bought');
+    await svc.requestOffers('drv_test_3', EV);
+    const requestId = (await svc.dealerView(DEALER)).requests[0].id;
+    await svc.sendOffer(DEALER, { requestId, price: 5000, tradeinValue: 950, months: 36 });
+    assert.equal((await svc.hostHome('drv_test_3')).ev360.offers, 1);
+  });
+
   test(`${kind}: staff can add a product, and bad settings are refused`, async () => {
     const svc = await setup();
     const good = { name: 'Short plan', types: ['3W'], terms: [6, 12], min_down_pct: 10, fee_pct: 12, min_earn_month: 100, min_months_driving: 0, share_pct: 25, active: true };
@@ -264,6 +287,26 @@ async function withEnv(values, run) {
     apply(before);
   }
 }
+
+test('session: only a fresh code from the driver app opens a session, and only for that driver', async () => {
+  const code = issueCode(DRIVER);
+  const { token } = redeem(code);
+  assert.equal(driverFrom(`Bearer ${token}`), DRIVER);
+  assert.throws(() => driverFrom(`Bearer ${code}`), /driver app/, 'a code is not a session');
+  assert.throws(() => redeem(token), /driver app/, 'a session is not a code');
+  const forged = Buffer.from(JSON.stringify({ kind: 'session', driver: 'drv_test_2', exp: Date.now() + 1e6 })).toString('base64url');
+  for (const bad of [undefined, '', 'Bearer', 'Bearer x.y', `Bearer ${forged}.${token.split('.')[1]}`, `Bearer ${forged}.`]) assert.throws(() => driverFrom(bad), /driver app/);
+  const { now } = Date;
+  try {
+    Date.now = () => now() + 61_000;
+    assert.throws(() => redeem(code), /driver app/, 'a code lasts one minute');
+    assert.equal(driverFrom(`Bearer ${token}`), DRIVER);
+    Date.now = () => now() + 9 * 3600_000;
+    assert.throws(() => driverFrom(`Bearer ${token}`), /driver app/, 'a session ends');
+  } finally {
+    Date.now = now;
+  }
+});
 
 test('test data never runs in production, and half the settings is an error', async () => {
   await withEnv({ NODE_ENV: 'production' }, () => assert.rejects(createStore, /No database/));

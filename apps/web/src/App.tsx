@@ -2,6 +2,7 @@ import { Navigate, Route, Routes, useLocation } from 'react-router-dom';
 import DealerPortal from './dealer/DealerPortal';
 import DriverApp from './driver/DriverApp';
 import ErrorBoundary from './ErrorBoundary';
+import HostApp from './host/HostApp';
 import { useLang, useT } from './i18n';
 import StaffDashboard from './staff/StaffDashboard';
 import { cx } from './ui';
@@ -9,7 +10,8 @@ import { cx } from './ui';
 export default function App() {
   const { lang, setLang } = useLang();
   const t = useT();
-  const phone = useLocation().pathname.startsWith('/driver'); // driver pages bring their own app header
+  const path = useLocation().pathname;
+  const phone = path.startsWith('/driver') || path.startsWith('/app'); // these bring their own app header
   return (
     <div className="min-h-screen">
       {!phone && <header className="sticky top-0 z-10 border-b border-line bg-white">
@@ -25,10 +27,11 @@ export default function App() {
       <main className={phone ? '' : 'mx-auto max-w-5xl px-4 py-4'}>
         <ErrorBoundary>
           <Routes>
+            <Route path="/app" element={<HostApp />} />
             <Route path="/driver" element={<DriverApp />} />
             <Route path="/dealer" element={<DealerPortal />} />
             <Route path="/staff" element={<StaffDashboard />} />
-            <Route path="*" element={<Navigate to="/driver" replace />} />
+            <Route path="*" element={<Navigate to="/app" replace />} />
           </Routes>
         </ErrorBoundary>
         {!phone && <p className="mt-6 text-center text-xs text-mut">{t('Team concept for Grab × DICHI Techpreneur 2.0. Not an official Grab product.')}</p>}

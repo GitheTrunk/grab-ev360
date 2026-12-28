@@ -66,7 +66,8 @@ export interface Driver {
   old_vehicle: string;
   old_year: number;
   earn_day: number;
-  debt_day: number; // existing loan repayments per day
+  debt_day: number; // loan repayments the driver app already takes from earnings, per day
+  other_debt_day: number; // loans paid elsewhere, which only the driver knows, per day
   months_driving: number; // months on the ride platform
   stage: DriverStage;
   offer_id: string | null;
@@ -74,7 +75,7 @@ export interface Driver {
   handover_ok: boolean; // the dealer agreed to that time
 }
 
-/** One working day of a driver: what a ride platform would know, plus energy costs. */
+/** One working day of a driver: what a ride platform would know. The fuel cost is worked out from the distance. */
 export interface DriverDay {
   id: string;
   driver_id: string;

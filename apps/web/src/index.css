@@ -27,6 +27,13 @@ button:disabled { cursor: not-allowed; opacity: .5; }
 .scroll-thin::-webkit-scrollbar-thumb { background: var(--color-line); border-radius: 3px; }
 @keyframes pop { from { transform: translateY(6px); opacity: 0 } to { transform: none; opacity: 1 } }
 .pop { animation: pop .25s ease-out; }
+@keyframes sheet { from { transform: translateY(100%) } to { transform: none } }
+.sheet { animation: sheet .32s cubic-bezier(.2,.8,.2,1); }
+@keyframes fade { from { opacity: 0 } to { opacity: 1 } }
+.fade { animation: fade .2s ease-out; }
+@keyframes slide { from { transform: translateY(24px); opacity: 0 } to { transform: none; opacity: 1 } }
+.slide { animation: slide .28s ease-out backwards; }
+@media (prefers-reduced-motion: reduce) { .pop, .sheet, .fade, .slide { animation: none; } }
 
 /* Khmer screens use Google Sans; Kantumruy Pro is the fallback. */
 html:lang(km) {

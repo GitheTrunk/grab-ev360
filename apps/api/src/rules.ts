@@ -8,7 +8,7 @@ export const SAFE_PCT = 30;
 const round2 = (n: number) => Math.round(n * 100) / 100;
 
 type Money = Pick<Offer, 'price' | 'tradein_value' | 'months'> & Partial<Pick<Terms, 'fee_pct' | 'min_down_pct'>>;
-type Earner = Pick<Driver, 'earn_day' | 'debt_day'>;
+type Earner = Pick<Driver, 'earn_day' | 'debt_day'> & Partial<Pick<Driver, 'other_debt_day'>>;
 
 /** Cash the driver pays at the start, when the trade-in value alone is less than the smallest down payment. */
 export const cashDown = (o: Pick<Money, 'price' | 'tradein_value' | 'min_down_pct'>) =>
@@ -34,7 +34,7 @@ export const totalFee = (o: Money) => Math.max(0, round2(monthlyPayment(o) * o.m
 
 /** The most a driver can safely add per working day, after existing loans. */
 export const safeLimit = (d: Earner, share_pct = SAFE_PCT) =>
-  Math.max(0, round2((d.earn_day * Math.min(share_pct, SAFE_PCT)) / 100 - d.debt_day));
+  Math.max(0, round2((d.earn_day * Math.min(share_pct, SAFE_PCT)) / 100 - d.debt_day - (d.other_debt_day ?? 0)));
 
 export const isAffordable = (o: Money & Partial<Pick<Terms, 'share_pct'>>, d: Earner) => dailyPayment(o) <= safeLimit(d, o.share_pct);
 

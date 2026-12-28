@@ -68,7 +68,7 @@ function Saving({ ev, measured }: { ev: EvChoice; measured: boolean }) {
         ? <div className="text-center text-2xl font-bold text-brand-dark">+{money(s.save_month)}{t('/month')} <span className="text-base">{t('saved')}</span></div>
         : <div className="text-center font-semibold text-alert">{t('This EV would cost you more each month than petrol.')}</div>}
       <Meter pct={(s.ev_month / s.fuel_month) * 100} />
-      <p className="text-xs text-mut">{t(measured ? 'This is an estimate based on your recorded trips and fuel spend.' : 'This is an estimate based on typical costs for your vehicle type.')}</p>
+      <p className="text-xs text-mut">{t(measured ? 'This is an estimate based on your recorded distance and typical fuel use.' : 'This is an estimate based on typical costs for your vehicle type.')}</p>
     </div>
   );
 }
@@ -90,6 +90,31 @@ function EvCard({ e, on, pick }: { e: EvChoice; on: boolean; pick: () => void })
         </div>
       </div>
     </button>
+  );
+}
+
+/** The one question the driver app cannot answer. Asked per month, as people pay loans, and kept per working day. */
+function OtherLoans({ now, busy, save }: { now: number; busy: boolean; save: (perDay: number) => void }) {
+  const t = useT();
+  const [open, setOpen] = useState(now > 0);
+  const [month, setMonth] = useState(now > 0 ? String(Math.round(now * 26)) : '');
+  const chip = (on: boolean) => cx('min-h-11 flex-1 rounded-xl border font-semibold', on ? 'border-brand-dark bg-brand-light text-brand-dark' : 'border-line text-mut');
+  return (
+    <div className="space-y-3 rounded-2xl border border-line p-4">
+      <b className="block font-semibold">{t('Do you repay any other loan?')}</b>
+      <div className="flex gap-2">
+        <button className={chip(!open)} aria-pressed={!open} disabled={busy} onClick={() => { setOpen(false); setMonth(''); if (now > 0) save(0); }}>{t('No')}</button>
+        <button className={chip(open)} aria-pressed={open} onClick={() => setOpen(true)}>{t('Yes')}</button>
+      </div>
+      {open && (
+        <label className="block text-sm">{t('How much each month? ($)')}
+          <input type="number" inputMode="numeric" min={0} max={20000} value={month} onChange={(e) => setMonth(e.target.value)}
+            onBlur={() => { const perDay = Math.round((Number(month) / 26) * 100) / 100; if (perDay !== now) save(perDay); }}
+            className="mt-1 min-h-12 w-full rounded-xl border border-line px-3 text-base outline-none focus:border-brand focus:ring-1 focus:ring-brand" />
+        </label>
+      )}
+      <p className="text-xs text-mut">{t('Your driver app cannot see these. They keep your plan within what you can pay.')}</p>
+    </div>
   );
 }
 
@@ -120,7 +145,8 @@ export function Savings({ v, busy, act, page, setPage, go, ev, pickEv }: ScreenP
       <Screen actions={<Button onClick={() => setPage(2)}>{t('Continue')}</Button>}>
         <Steps n={1} label={t('Your vehicle')} />
         <p className="text-mut">{t('Hello, {name}', { name: v.driver.name })}</p>
-        <Title>{t('Tell us about your vehicle')}</Title>
+        <Title>{t('Is this right?')}</Title>
+        <p className="text-sm text-mut">{t('Your driver app filled this in for you.')}</p>
         <VehiclePhoto type={v.driver.type} ev={false} />
         <div className="grid grid-cols-2 gap-3">
           <Field label={t('Your vehicle')} value={v.driver.old_vehicle} />
@@ -133,9 +159,11 @@ export function Savings({ v, busy, act, page, setPage, go, ev, pickEv }: ScreenP
             <Row label={t('Trips a day')} value={v.usage.trips_day} />
             <Row label={t('Distance a day')} value={t('about {n} km', { n: v.usage.km_day })} />
             <Row label={t('Average daily earnings')} value={money(v.driver.earn_day)} />
+            {v.driver.debt_day > 0 && <Row label={t('Loan repayments taken from earnings')} value={`${money(v.driver.debt_day, true)}${t('/day')}`} />}
             <p className="text-xs text-mut">{t('Test data for this demo, not real driver records.')}</p>
           </div>
         )}
+        <OtherLoans now={v.driver.other_debt_day} busy={busy} save={(perDay) => act(() => api.setLoans(perDay))} />
         <p className="text-sm text-mut">{t('The dealer confirms the final trade-in value after checking your vehicle.')}</p>
       </Screen>
     );
@@ -159,7 +187,7 @@ export function Savings({ v, busy, act, page, setPage, go, ev, pickEv }: ScreenP
   const plan = ev?.plan;
   const why = NO_PLAN[ev?.reason ?? 'no_product'];
   return (
-    <Screen actions={<Button disabled={busy || !plan} onClick={() => ev && act(() => api.requestOffers(v.driver.id, ev.id))}>{t('Send to dealers')}</Button>}>
+    <Screen actions={<Button disabled={busy || !plan} onClick={() => ev && act(() => api.requestOffers(ev.id))}>{t('Send to dealers')}</Button>}>
       <Steps n={3} label={t('Your repayment plan')} />
       <Title>{t('Your repayment plan')}</Title>
       {ev && !plan && (
@@ -212,7 +240,7 @@ export function Offers({ v, busy, act, go }: ScreenProps) {
       <div className="rounded-2xl border border-line p-4">
         <b className="font-semibold">{t('Affordability check')}</b>
         <Row label={t('Average daily earnings')} value={money(v.driver.earn_day)} />
-        <Row label={t('Existing loan repayments')} value={`${money(v.driver.debt_day, true)}${t('/day')}`} />
+        <Row label={t('Existing loan repayments')} value={`${money(v.driver.debt_day + v.driver.other_debt_day, true)}${t('/day')}`} />
         <Row label={t('Max new installment ({pct}% cap)', { pct: v.share_pct })} value={`${money(v.cap, true)}${t('/day')}`} />
       </div>
       {v.offers.map((o, i) => (
@@ -243,7 +271,7 @@ export function Offers({ v, busy, act, go }: ScreenProps) {
                 : t('To fit your limit, ask the dealer for {n} months or more, or a lower price.', { n: o.months_needed })}
             </p>
           )}
-          {!v.accepted && o.affordable && <Button disabled={busy} onClick={() => act(() => api.acceptOffer(v.driver.id, o.id))}>{t('Accept offer')}</Button>}
+          {!v.accepted && o.affordable && <Button disabled={busy} onClick={() => act(() => api.acceptOffer(o.id))}>{t('Accept offer')}</Button>}
         </div>
       ))}
       {v.offers.length > 0 && !v.accepted && <p className="text-xs text-mut">{t('The dealer confirms the final trade-in value after checking your vehicle.')}</p>}
@@ -275,7 +303,7 @@ export function Handover({ v, busy, act }: ScreenProps) {
           {stage === 'handover' && !handover_ok && <button className="min-h-11 px-3 text-sm font-semibold text-brand-dark underline" onClick={() => setChange(true)}>{t('Pick another time')}</button>}
         </Card>
       ) : (
-        <form className="space-y-3" onSubmit={(e) => { e.preventDefault(); act(() => api.proposeHandover(v.driver.id, new Date(at).toISOString())); setChange(false); }}>
+        <form className="space-y-3" onSubmit={(e) => { e.preventDefault(); act(() => api.proposeHandover(new Date(at).toISOString())); setChange(false); }}>
           <label className="block text-sm font-semibold">{t('Pick a handover time')}
             <input type="datetime-local" required value={at} onChange={(e) => setAt(e.target.value)} className="mt-1 min-h-11 w-full rounded-xl border border-line bg-white px-3 py-2 text-base font-normal" />
           </label>

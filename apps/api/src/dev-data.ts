@@ -44,7 +44,7 @@ function synthetic(count: number, seed = 2026) {
     driver_days.push(...days);
     drivers.push({
       id: `drv_test_${n}`, name: NAMES[n - 1], type, old_vehicle: p.vehicles[Math.floor(rand() * p.vehicles.length)], old_year: 2012 + Math.floor(rand() * 10),
-      earn_day: Math.round(days.reduce((s, x) => s + x.earnings, 0) / days.length), debt_day: Math.floor(rand() * 7),
+      earn_day: Math.round(days.reduce((s, x) => s + x.earnings, 0) / days.length), debt_day: Math.floor(rand() * 7), other_debt_day: 0,
       months_driving: 4 + ((n * 7) % 40), stage: 'new', offer_id: null, handover_at: null, handover_ok: false,
     });
   }
@@ -66,8 +66,8 @@ export const devData = (): Db => {
     { id: 'dlr_test_c', name: 'Test Dealer C', area: 'Daun Penh', types: ['4W'] },
   ],
   drivers: [
-    { id: 'drv_test_1', name: NAMES[0], type: '3W', old_vehicle: 'TVS King', old_year: 2019, earn_day: 38, debt_day: 5, months_driving: 24, stage: 'new', offer_id: null, handover_at: null, handover_ok: false },
-    { id: 'drv_test_2', name: NAMES[1], type: '4W', old_vehicle: 'Toyota Prius', old_year: 2012, earn_day: 64, debt_day: 0, months_driving: 18, stage: 'new', offer_id: null, handover_at: null, handover_ok: false },
+    { id: 'drv_test_1', name: NAMES[0], type: '3W', old_vehicle: 'TVS King', old_year: 2019, earn_day: 38, debt_day: 5, other_debt_day: 0, months_driving: 24, stage: 'new', offer_id: null, handover_at: null, handover_ok: false },
+    { id: 'drv_test_2', name: NAMES[1], type: '4W', old_vehicle: 'Toyota Prius', old_year: 2012, earn_day: 64, debt_day: 0, other_debt_day: 0, months_driving: 18, stage: 'new', offer_id: null, handover_at: null, handover_ok: false },
     ...made.drivers,
   ],
   driver_days: made.driver_days,

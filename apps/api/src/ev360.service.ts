@@ -47,7 +47,38 @@ export class Ev360Service {
     return d;
   }
 
+  // ---------- Stand-in driver app ----------
+  // Only what a ride platform would already hold.
+
+  async hostDrivers() {
+    return (await this.store.all('drivers')).map(({ id: driverId, name, type, old_vehicle }) => ({ id: driverId, name, type, old_vehicle }));
+  }
+
+  async hostHome(driverId: string) {
+    const d = await this.driver(driverId);
+    const [allDays, offers] = await Promise.all([this.store.all('driver_days'), this.store.all('offers')]);
+    const days = allDays.filter((x) => x.driver_id === d.id).sort((a, b) => a.day - b.day)
+      .map(({ day, trips, km, earnings }) => ({ day, trips, km, earnings }));
+    const sum = (key: 'trips' | 'km' | 'earnings') => Math.round(days.reduce((n, x) => n + Number(x[key]), 0));
+    return {
+      driver: { id: d.id, name: d.name, type: d.type, old_vehicle: d.old_vehicle, old_year: d.old_year, months_driving: d.months_driving, debt_day: d.debt_day },
+      days,
+      total: { days: days.length, trips: sum('trips'), km: sum('km'), earnings: sum('earnings') },
+      // What EV360 sends back, so the driver sees news without opening it.
+      ev360: { stage: d.stage, offers: offers.filter((o) => o.driver_id === d.id && o.status === 'sent').length, handover_at: d.handover_at, handover_ok: d.handover_ok },
+    };
+  }
+
   // ---------- Driver ----------
+
+  /** Loans outside the driver app. They lower the safe limit, so they are fixed once dealers have been asked. */
+  async setOtherLoans(driverId: string, perDay: unknown) {
+    const d = await this.driver(driverId);
+    const other_debt_day = num(perDay, 'perDay', 0, 1000);
+    const ok = await this.store.update('drivers', d.id, { other_debt_day }, { stage: 'new' });
+    if (!ok) throw new BadRequestException('You have already asked for offers');
+    return this.driverView(driverId);
+  }
 
   /** What every EV would mean for this driver: the monthly cost next to petrol, and the repayment plan. */
   private async compare(d: Driver) {

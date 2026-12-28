@@ -1,8 +1,10 @@
+import { session } from './host/bridge';
+
 // Client for the EV360 API. The response shapes mirror apps/api/src/ev360.service.ts.
 export const API = (import.meta.env.VITE_API_URL as string | undefined)?.replace(/\/$/, '') || '/api';
 
-// Temporary: until sign-in exists (task A2), the page says who you are.
-// Open /driver?as=drv_test_2 or /dealer?as=dlr_test_b to be someone else.
+// Temporary: until dealers sign in (task A2), the page says who you are.
+// Open /dealer?as=dlr_test_b, or /app?as=drv_test_4 in the stand-in driver app, to be someone else.
 export const actingAs = (fallback: string) => new URLSearchParams(window.location.search).get('as') ?? fallback;
 
 export type VType = '2W' | '3W' | '4W';
@@ -10,7 +12,7 @@ export type Stage = 'new' | 'requested' | 'accepted' | 'handover' | 'completed';
 export type OfferStatus = 'sent' | 'accepted' | 'declined';
 
 export interface Driver {
-  id: string; name: string; type: VType; old_vehicle: string; old_year: number; earn_day: number; debt_day: number; months_driving: number;
+  id: string; name: string; type: VType; old_vehicle: string; old_year: number; earn_day: number; debt_day: number; other_debt_day: number; months_driving: number;
   stage: Stage; offer_id: string | null; handover_at: string | null; handover_ok: boolean;
 }
 /** What the driver pays: worked out by the API. */
@@ -49,12 +51,24 @@ export interface StaffView {
   products: Product[]; evs: Ev[];
 }
 
+/** What the driver app knows on its own, before EV360 is opened. */
+export interface HostHome {
+  driver: { id: string; name: string; type: VType; old_vehicle: string; old_year: number; months_driving: number; debt_day: number };
+  days: { day: number; trips: number; km: number; earnings: number }[];
+  total: { days: number; trips: number; km: number; earnings: number };
+  ev360: { stage: Stage; offers: number; handover_at: string | null; handover_ok: boolean };
+}
+
+/** The driver has to come in through the driver app (again). */
+export class NoSession extends Error {}
+
 async function call<T>(path: string, init?: RequestInit): Promise<T> {
   const res = await fetch(API + path, { ...init, headers: { 'content-type': 'application/json', ...init?.headers } });
   if (!(res.headers.get('content-type') ?? '').includes('application/json')) {
     throw new Error(`The API did not answer (${res.status}). Check that it is running.`);
   }
   const body = await res.json().catch(() => ({}));
+  if (res.status === 401) throw new NoSession(body?.message);
   if (!res.ok) throw new Error(body?.message ?? `Request failed (${res.status})`);
   return body as T;
 }
@@ -62,11 +76,23 @@ const send = (method: string) => <T,>(path: string, data?: unknown) => call<T>(p
 const post = send('POST');
 const patch = send('PATCH');
 
+/** Requests of the signed-in driver. With data it is a POST. */
+const asDriver = (data?: unknown): RequestInit => ({
+  headers: { authorization: `Bearer ${session.token() ?? ''}` },
+  ...(data === undefined ? {} : { method: 'POST', body: JSON.stringify(data) }),
+});
+
 export const api = {
-  driver: (id: string) => call<DriverView>(`/drivers/${id}`),
-  requestOffers: (id: string, evId: string) => post<DriverView>(`/drivers/${id}/request`, { evId }),
-  acceptOffer: (id: string, offerId: string) => post<DriverView>(`/drivers/${id}/offers/${offerId}/accept`),
-  proposeHandover: (id: string, at: string) => post<DriverView>(`/drivers/${id}/handover`, { at }),
+  hostDrivers: () => call<{ id: string; name: string; type: VType; old_vehicle: string }[]>('/host/drivers'),
+  hostHome: (id: string) => call<HostHome>(`/host/drivers/${id}`),
+  hostAuthorize: (id: string, scopes: readonly string[]) => post<{ code: string }>(`/host/drivers/${id}/authorize`, { scopes }),
+  startSession: (code: string) => post<{ token: string }>('/session', { code }),
+
+  driver: () => call<DriverView>('/driver', asDriver()),
+  setLoans: (perDay: number) => call<DriverView>('/driver/loans', asDriver({ perDay })),
+  requestOffers: (evId: string) => call<DriverView>('/driver/request', asDriver({ evId })),
+  acceptOffer: (offerId: string) => call<DriverView>(`/driver/offers/${offerId}/accept`, asDriver({})),
+  proposeHandover: (at: string) => call<DriverView>('/driver/handover', asDriver({ at })),
 
   dealer: (id: string) => call<DealerView>(`/dealers/${id}`),
   sendOffer: (id: string, data: { requestId: string; price: number; tradeinValue: number; months: number }) => post<DealerView>(`/dealers/${id}/offers`, data),

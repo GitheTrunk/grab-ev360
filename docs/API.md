@@ -6,15 +6,19 @@ JSON in and out. Errors look like `{ "statusCode": 400, "message": "This offer i
 
 ## Works today
 
-Ids in the address are temporary, until sign-in exists (task A2).
+Driver routes need `Authorization: Bearer <token>` from `POST /session`; without it they answer 401. How a driver gets there: [DRIVER_APP.md](DRIVER_APP.md). Dealer ids in the address and the open staff routes are temporary, until dealers and staff sign in (task A2).
 
 | Method and route | Body | Returns |
 |---|---|---|
 | `GET /health` | | `{ ok }` |
-| `GET /drivers/:id` | | DriverView |
-| `POST /drivers/:id/request` | `{ evId }` | DriverView |
-| `POST /drivers/:id/offers/:offerId/accept` | | DriverView |
-| `POST /drivers/:id/handover` | `{ at }` | DriverView |
+| `GET /host/drivers`, `GET /host/drivers/:id` | | Stand-in driver app: test drivers, HostHome |
+| `POST /host/drivers/:id/authorize` | `{ scopes }`, all of `profile`, `vehicle`, `trips`, `earnings` | `{ code }`, valid for one minute |
+| `POST /session` | `{ code }` | `{ token }`, valid for 8 hours |
+| `GET /driver` | | DriverView |
+| `POST /driver/loans` | `{ perDay }`, loans paid outside the driver app. Only before asking dealers | DriverView |
+| `POST /driver/request` | `{ evId }` | DriverView |
+| `POST /driver/offers/:offerId/accept` | | DriverView |
+| `POST /driver/handover` | `{ at }` | DriverView |
 | `GET /dealers/:id` | | DealerView |
 | `POST /dealers/:id/offers` | `{ requestId, price, tradeinValue, months }` | DealerView. A second offer replaces the first. `months` must be one of the request's `terms` |
 | `POST /dealers/:id/requests/:requestId/confirm` | `{ at }`, the time the dealer saw | DealerView |
@@ -71,7 +75,7 @@ new ──> requested ──> accepted ──> handover proposed ──> handove
 
 - Down payment: the trade-in value counts towards the product's smallest down payment. If it is less, the driver pays the rest in cash (`cash_down`).
 - Monthly payment: equal amounts over the term, with the product's yearly fee on what is still owed. Daily payment = monthly payment ÷ 26 working days.
-- Safe limit = the product's share of daily earnings (at most 30%) − existing daily loan payments, never below 0. An offer above it cannot be accepted. The fuel saving is not counted as income.
+- Safe limit = the product's share of daily earnings (at most 30%) − existing daily loan payments, both those taken from earnings and those paid elsewhere, never below 0. An offer above it cannot be accepted. The fuel saving is not counted as income.
 - The plan shown is the shortest term that fits across all products open to the driver, then the cheapest.
 - The terms are copied into the request when it is sent, so a later change by staff does not alter a running trade-in.
 - An EV that is out of stock cannot be asked for, accepted or handed over.

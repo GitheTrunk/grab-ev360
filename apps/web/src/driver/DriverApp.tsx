@@ -1,5 +1,7 @@
-import { useState } from 'react';
-import { actingAs, api, type Stage } from '../api';
+import { useEffect, useState } from 'react';
+import { Navigate, useNavigate } from 'react-router-dom';
+import { api, type Stage } from '../api';
+import { leave, session } from '../host/bridge';
 import { useAction, useLive } from '../hooks';
 import { useLang, useT } from '../i18n';
 import { cx, ErrorNote } from '../ui';
@@ -14,17 +16,31 @@ type StepId = (typeof STEPS)[number]['id'];
 
 const START: Record<Stage, StepId> = { new: 'savings', requested: 'offers', accepted: 'handover', handover: 'handover', completed: 'handover' };
 
-/** The driver's phone pages: savings, then offers, then handover. A step opens once the one before it is done. */
+/** EV360 as the driver app opens it: savings, then offers, then handover. A step opens once the one before it is done. */
 export default function DriverApp() {
+  // Nobody gets in without the driver app.
+  return session.token() ? <Opened /> : <Navigate to={leave()} replace />;
+}
+
+function Opened() {
   const t = useT();
-  const [id] = useState(() => actingAs('drv_test_3'));
-  const live = useLive(() => api.driver(id), [id]);
+  const go = useNavigate();
+  const live = useLive(() => api.driver());
   const action = useAction();
   const [picked, setPicked] = useState<StepId | null>(null);
   const [page, setPage] = useState(1);
   const [evId, setEvId] = useState<string | null>(null);
   const { lang, setLang } = useLang();
   const v = live.data;
+
+  // A session ends after some hours. Forget it, so the driver app asks again instead of sending the driver back here.
+  const lost = live.lost || action.lost;
+  useEffect(() => {
+    if (!lost) return;
+    const to = leave();
+    session.end();
+    go(to, { replace: true });
+  }, [lost, go]);
 
   if (!v) return <div className="py-20 text-center text-mut">{live.error ? t(live.error) : t('Loading…')}</div>;
 
@@ -52,7 +68,7 @@ export default function DriverApp() {
     : () => setPicked(null);
 
   return (
-    <div className="mx-auto flex min-h-screen max-w-[430px] flex-col bg-white">
+    <div className="mx-auto flex min-h-screen max-w-[430px] flex-col bg-white slide">
       <header className="sticky top-0 z-10 flex min-h-14 items-center gap-1 bg-white pr-4 pl-2">
         {back
           ? <button aria-label={t('Back')} onClick={back} className="size-10 text-2xl">←</button>
@@ -63,6 +79,7 @@ export default function DriverApp() {
             <button key={code} onClick={() => setLang(code)} aria-pressed={lang === code} className={cx('h-8 rounded-full px-3', lang === code ? 'bg-white text-forest' : 'text-mut')}>{label}</button>
           ))}
         </div>
+        <button aria-label={t('Close EV360')} onClick={() => go(leave())} className="-mr-2 grid size-10 place-items-center text-xl text-mut">✕</button>
       </header>
       {(action.error ?? live.error) && <div className="px-5 pt-2"><ErrorNote error={t((action.error ?? live.error)!)} /></div>}
       <current.Screen {...props} />
