@@ -5,7 +5,7 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { createStore, MemoryStore } from '../dist/store.js';
 import { Ev360Service } from '../dist/ev360.service.js';
-import { dailyPayment, safeLimit } from '../dist/rules.js';
+import { dailyPayment, monthsToAfford, safeLimit } from '../dist/rules.js';
 import { testDataSql } from '../scripts/test-data-sql.mjs';
 import { localDatabase } from './supabase-local.mjs';
 
@@ -90,12 +90,12 @@ for (const [kind, newStore] of Object.entries(stores)) {
     const { svc, requestId } = await withRequest();
     for (const id of [DEALER, OTHER]) await svc.sendOffer(id, { requestId, price: 5000, tradeinValue: 1600, months: 24 });
     const before = JSON.stringify(await svc.dealerView(DEALER));
-    assert.ok(!before.includes('Test Driver 1') && !before.includes(DRIVER) && !before.includes('earn_day'));
+    assert.ok(!before.includes('Dara') && !before.includes(DRIVER) && !before.includes('earn_day'));
 
     const won = (await svc.driverView(DRIVER)).offers.find((o) => o.dealer_id === DEALER);
     await svc.acceptOffer(DRIVER, won.id);
-    assert.equal((await svc.dealerView(DEALER)).requests[0].driver, 'Test Driver 1');
-    assert.ok(!JSON.stringify(await svc.dealerView(OTHER)).includes('Test Driver 1'));
+    assert.equal((await svc.dealerView(DEALER)).requests[0].driver, 'Dara');
+    assert.ok(!JSON.stringify(await svc.dealerView(OTHER)).includes('Dara'));
   });
 
   test(`${kind}: dealers only see and answer requests for vehicles they sell`, async () => {
@@ -179,7 +179,7 @@ test('database: browsers cannot read tables or accept offers', async () => {
   const { pg } = await localDatabase();
   for (const role of ['anon', 'authenticated']) {
     await pg.exec(`reset role; set role ${role}`);
-    for (const table of ['vehicle_types', 'dealers', 'drivers', 'requests', 'offers', 'events']) {
+    for (const table of ['vehicle_types', 'dealers', 'drivers', 'requests', 'offers', 'events', 'driver_days']) {
       await assert.rejects(pg.query(`select * from public.${table}`), /permission denied/, `${role} ${table}`);
     }
     await assert.rejects(pg.query("select public.ev360_accept_offer('a', 'b', 1, 1, 1)"), /permission denied/);
@@ -188,4 +188,40 @@ test('database: browsers cannot read tables or accept offers', async () => {
 
 test('supabase/test-data.sql is up to date (run pnpm seed:sql)', () => {
   assert.equal(readFileSync(new URL('../../../supabase/test-data.sql', import.meta.url), 'utf8'), testDataSql());
+});
+
+test('rules: months needed to fit the safe limit', () => {
+  const driver = { earn_day: 38, debt_day: 5 }; // limit 6.40 a day
+  const offer = { price: 5000, tradein_value: 1000 };
+  const months = monthsToAfford(offer, driver);
+  assert.ok(dailyPayment({ ...offer, months }) <= safeLimit(driver));
+  assert.ok(dailyPayment({ ...offer, months: months - 1 }) > safeLimit(driver), 'one month less is too much');
+  assert.equal(monthsToAfford(offer, { earn_day: 20, debt_day: 10 }), null);
+});
+
+test('rules: estimated plan takes the shortest term that fits', async () => {
+  const { estimatePlan } = await import('../dist/rules.js');
+  const fits = estimatePlan(5000, 1600, { earn_day: 38, debt_day: 5 });
+  assert.deepEqual([fits.months, fits.daily, fits.fits], [24, 5.45, true]);
+  assert.equal(estimatePlan(28900, 6000, { earn_day: 40, debt_day: 0 }).fits, false);
+});
+
+test('each synthetic driver gets estimates from their own records', async () => {
+  const { devData } = await import('../dist/dev-data.js');
+  const { MemoryStore } = await import('../dist/store.js');
+  const { Ev360Service } = await import('../dist/ev360.service.js');
+  const service = new Ev360Service(new MemoryStore(devData()));
+  const [a, b] = await Promise.all(['drv_test_3', 'drv_test_6'].map((id) => service.driverView(id)));
+  assert.equal(a.usage.days, 26);
+  assert.notDeepEqual([a.usage, a.savings], [b.usage, b.savings]);
+  assert.deepEqual(devData(), devData(), 'the same data every time');
+});
+
+test('when no plan fits, the gap says how much lower the balance must be', async () => {
+  const { estimatePlan, safeLimit } = await import('../dist/rules.js');
+  const driver = { earn_day: 30, debt_day: 4 };
+  const plan = estimatePlan(28900, 6000, driver);
+  assert.equal(plan.fits, false);
+  assert.ok(estimatePlan(28900 - plan.short_by, 6000, driver).fits);
+  assert.equal(estimatePlan(2400, 400, driver).short_by, 0);
 });

@@ -9,18 +9,19 @@ export type VType = '2W' | '3W' | '4W';
 export type Stage = 'new' | 'requested' | 'accepted' | 'handover';
 export type OfferStatus = 'sent' | 'accepted' | 'declined';
 
-export interface VehicleType { id: VType; label: string; ev_model: string; ev_price: number; fuel_month: number; elec_month: number; maint_fuel: number; maint_ev: number }
+export interface VehicleType { id: VType; label: string; ev_model: string; ev_price: number; fuel_month: number; elec_month: number; maint_fuel: number; maint_ev: number; range_km?: number | null; tradein_est?: number | null }
 export interface Driver {
   id: string; name: string; type: VType; old_vehicle: string; old_year: number; earn_day: number; debt_day: number;
   stage: Stage; offer_id: string | null; handover_at: string | null;
 }
 export interface DriverOffer {
   id: string; dealer: string; type: VType; ev_model: string; price: number; tradein_value: number; months: number;
-  status: OfferStatus; daily: number; affordable: boolean;
+  status: OfferStatus; daily: number; affordable: boolean; months_needed: number | null;
 }
 export interface DriverView {
-  driver: Driver; vehicle: VehicleType; savings: { fuel_month: number; ev_month: number; save_month: number };
-  cap: number; offers: DriverOffer[]; accepted: DriverOffer | null;
+  driver: Driver; vehicle: VehicleType; usage: { days: number; trips_day: number; km_day: number } | null; savings: { fuel_month: number; ev_month: number; save_month: number };
+  cap: number;
+  plan: { price: number; tradein_value: number; months: number; daily: number; monthly: number; fits: boolean; short_by: number } | null; offers: DriverOffer[]; accepted: DriverOffer | null;
 }
 export interface DealerRequest {
   id: string; vehicle: string; year: number; type: VType; status: 'open' | 'closed'; created_at: string; cap: number;

@@ -21,6 +21,8 @@ Ids in the address are temporary, until sign-in exists (task A2).
 
 The exact fields of each view are in `apps/web/src/api.ts`.
 
+In DriverView, `savings` comes from the driver's daily records (`driver_days`) when there are any, and from the typical costs for the vehicle type when there are none; `usage` summarises those records, or is `null`. `plan` is an estimated repayment plan, or `null` when the vehicle type has no typical trade-in value. Each offer has `months_needed`, the shortest number of months that keeps it within the limit, or `null`.
+
 ## Target
 
 The proposal for tasks A2 to A5, so web work can start before the API is ready. The signed-in user comes from `Authorization: Bearer <token>`.

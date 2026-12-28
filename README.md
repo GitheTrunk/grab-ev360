@@ -31,7 +31,7 @@ The API runs on http://localhost:3000. Open the web app:
 | Dealer | http://localhost:5173/dealer |
 | Staff | http://localhost:5173/staff |
 
-There is no sign-in yet. To be someone else, add `?as=`, for example `/driver?as=drv_test_2` or `/dealer?as=dlr_test_b`. The people and prices are invented test data (`apps/api/src/dev-data.ts`). Without database settings it lives in memory, so restarting the API resets it.
+There is no sign-in yet. To be someone else, add `?as=`, for example `/driver?as=drv_test_2` or `/dealer?as=dlr_test_b`. The people, prices and daily driving records are invented test data (`apps/api/src/dev-data.ts`): `drv_test_3` to `drv_test_32` each have 26 generated working days, and their estimates are worked out from those. Without database settings it lives in memory, so restarting the API resets it.
 
 **Try the journey:** ask for offers as the driver, send one as the dealer, accept it as the driver, propose a handover time, then look at the staff page.
 

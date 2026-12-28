@@ -3,16 +3,20 @@
 @theme {
   --font-sans: Inter, "Kantumruy Pro", ui-sans-serif, system-ui, sans-serif;
   --color-brand: #00b14f;
-  --color-brand-dark: #00803a;
-  --color-brand-light: #e6f7ee;
-  --color-ink: #17201a;
-  --color-mut: #617066;
-  --color-line: #e3e9e5;
-  --color-paper: #f2f5f3;
-  --color-sun: #ff8a1f;
+  --color-brand-dark: #007a37;
+  --color-brand-light: #e6f7ed;
+  --color-ink: #111827;
+  --color-mut: #6b7280;
+  --color-line: #e5e7eb;
+  --color-paper: #f1f4f3;
+  --color-sun: #f26a00;
   --color-sun-light: #ffead8;
   --color-sun-dark: #b4480a;
   --color-alert: #e4572e;
+  --color-forest: #004b37;
+  --color-mint: #e6f5f1;
+  --color-header: #006b49;
+  --color-header-2: #00332a;
 }
 
 html { background: var(--color-paper); color: var(--color-ink); }

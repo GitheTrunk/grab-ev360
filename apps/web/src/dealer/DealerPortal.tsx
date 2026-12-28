@@ -51,7 +51,7 @@ function RequestCard({ r, view, onDone }: { r: DealerRequest; view: DealerView; 
   return (
     <Card>
       <div className="flex flex-wrap items-center gap-3">
-        <VehiclePhoto type={r.type} ev={false} className="h-16 w-24 shrink-0" size={80} />
+        <VehiclePhoto type={r.type} ev={false} className="h-16 w-24 shrink-0" />
         <div className="flex-1">
           <b>{r.year} {r.vehicle}</b>
           <div className="text-sm text-mut">{t('Safe limit {cap}/day', { cap: money(r.cap, true) })} · {dateTime(r.created_at)}</div>

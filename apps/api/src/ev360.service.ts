@@ -1,6 +1,6 @@
 import { BadRequestException, Inject, Injectable, NotFoundException } from '@nestjs/common';
 import { randomUUID } from 'node:crypto';
-import { dailyPayment, isAffordable, safeLimit } from './rules.js';
+import { dailyPayment, estimatePlan, isAffordable, monthsToAfford, safeLimit, tradeinByYear, WORK_DAYS_PER_MONTH } from './rules.js';
 import { STORE, type Store } from './store.js';
 import type { Driver, EventRow, Offer } from './types.js';
 
@@ -40,14 +40,19 @@ export class Ev360Service {
 
   async driverView(driverId: string) {
     const d = await this.driver(driverId);
-    const [types, dealers, offers] = await Promise.all([
+    const [types, dealers, offers, allDays] = await Promise.all([
       this.store.all('vehicle_types'),
       this.store.all('dealers'),
       this.store.all('offers'),
+      this.store.all('driver_days'),
     ]);
     const vehicle = types.find((t) => t.id === d.type)!;
-    const fuel = vehicle.fuel_month + vehicle.maint_fuel;
-    const ev = vehicle.elec_month + vehicle.maint_ev;
+    // The driver's own records when there are any, otherwise the typical cost for the vehicle type.
+    const days = allDays.filter((x) => x.driver_id === d.id);
+    const avg = (key: 'trips' | 'km' | 'fuel_cost' | 'charge_cost') => days.reduce((s, x) => s + Number(x[key]), 0) / days.length;
+    const usage = days.length ? { days: days.length, trips_day: Math.round(avg('trips')), km_day: Math.round(avg('km')) } : null;
+    const fuel = Math.round((usage ? avg('fuel_cost') * WORK_DAYS_PER_MONTH : Number(vehicle.fuel_month)) + Number(vehicle.maint_fuel));
+    const ev = Math.round((usage ? avg('charge_cost') * WORK_DAYS_PER_MONTH : Number(vehicle.elec_month)) + Number(vehicle.maint_ev));
     const mine = offers
       .filter((o) => o.driver_id === d.id)
       .map((o) => ({
@@ -55,13 +60,16 @@ export class Ev360Service {
         dealer: dealers.find((x) => x.id === o.dealer_id)?.name ?? 'Dealer',
         daily: dailyPayment(o),
         affordable: isAffordable(o, d),
+        months_needed: monthsToAfford(o, d),
       }))
       .sort((a, b) => a.daily - b.daily);
     return {
       driver: d,
       vehicle,
+      usage,
       savings: { fuel_month: fuel, ev_month: ev, save_month: fuel - ev },
       cap: safeLimit(d),
+      plan: vehicle.tradein_est == null ? null : estimatePlan(vehicle.ev_price, tradeinByYear(Number(vehicle.tradein_est), d.old_year), d),
       offers: mine,
       accepted: mine.find((o) => o.id === d.offer_id) ?? null,
     };

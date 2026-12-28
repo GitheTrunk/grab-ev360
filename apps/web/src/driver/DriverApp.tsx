@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import { actingAs, api, type Stage } from '../api';
 import { useAction, useLive } from '../hooks';
-import { useT } from '../i18n';
+import { useLang, useT } from '../i18n';
 import { cx, ErrorNote } from '../ui';
 import { Handover, Offers, Savings, type ScreenProps } from './screens';
 
@@ -17,18 +17,22 @@ const START: Record<Stage, StepId> = { new: 'savings', requested: 'offers', acce
 /** The driver's phone pages: savings, then offers, then handover. A step opens once the one before it is done. */
 export default function DriverApp() {
   const t = useT();
-  const [id] = useState(() => actingAs('drv_test_1'));
+  const [id] = useState(() => actingAs('drv_test_3'));
   const live = useLive(() => api.driver(id), [id]);
   const action = useAction();
   const [picked, setPicked] = useState<StepId | null>(null);
+  const [page, setPage] = useState(1);
+  const { lang, setLang } = useLang();
   const v = live.data;
 
   if (!v) return <div className="py-20 text-center text-mut">{live.error ? t(live.error) : t('Loading…')}</div>;
 
-  const isOpen = (s: (typeof STEPS)[number]) => (s.from as readonly Stage[]).includes(v.driver.stage);
   const current = STEPS.find((s) => s.id === (picked ?? START[v.driver.stage]))!;
   const props: ScreenProps = {
     v,
+    page,
+    setPage,
+    go: setPicked,
     busy: action.busy,
     act: async (fn) => {
       const next = await action.run(fn);
@@ -36,18 +40,27 @@ export default function DriverApp() {
     },
   };
 
+  const isNew = v.driver.stage === 'new';
+  const title = isNew ? 'Trade in your vehicle' : current.id === 'offers' ? 'Dealer offer' : current.id === 'handover' ? 'Handover' : 'Your savings';
+  const back = isNew ? (page > 1 ? () => setPage(page - 1) : null)
+    : current.id === 'handover' ? () => setPicked('offers')
+    : current.id === 'offers' ? () => setPicked('savings')
+    : () => setPicked(null);
+
   return (
-    <div className="mx-auto max-w-md space-y-3">
-      <h1 className="text-xl font-bold">{t('Hello, {name}', { name: v.driver.name })}</h1>
-      <nav className="grid grid-cols-3 gap-1 rounded-xl bg-white p-1" aria-label={t('Steps')}>
-        {STEPS.map((s, i) => (
-          <button key={s.id} disabled={!isOpen(s)} aria-current={current.id === s.id ? 'step' : undefined} onClick={() => setPicked(s.id)}
-            className={cx('min-h-11 rounded-lg text-sm font-semibold', current.id === s.id ? 'bg-brand-dark text-white' : 'text-mut')}>
-            {i + 1}. {t(s.label)}
-          </button>
-        ))}
-      </nav>
-      <ErrorNote error={(action.error ?? live.error) && t((action.error ?? live.error)!)} />
+    <div className="mx-auto flex min-h-screen max-w-[430px] flex-col bg-white">
+      <header className="sticky top-0 z-10 flex min-h-14 items-center gap-1 bg-white pr-4 pl-2">
+        {back
+          ? <button aria-label={t('Back')} onClick={back} className="size-10 text-2xl">←</button>
+          : <img src="/favicon.svg" alt="Grab EV360" className="mx-1.5 size-7" />}
+        <b className="min-w-0 flex-1 text-lg leading-7 font-semibold">{t(title)}</b>
+        <div className="flex rounded-full bg-paper p-0.5 text-xs font-semibold" role="group" aria-label="Language / ភាសា">
+          {([['en', 'EN'], ['km', 'ខ្មែរ']] as const).map(([code, label]) => (
+            <button key={code} onClick={() => setLang(code)} aria-pressed={lang === code} className={cx('h-8 rounded-full px-3', lang === code ? 'bg-white text-forest' : 'text-mut')}>{label}</button>
+          ))}
+        </div>
+      </header>
+      {(action.error ?? live.error) && <div className="px-5 pt-2"><ErrorNote error={t((action.error ?? live.error)!)} /></div>}
       <current.Screen {...props} />
     </div>
   );

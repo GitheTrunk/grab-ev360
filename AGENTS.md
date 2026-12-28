@@ -37,7 +37,7 @@ Run from the main folder. Use pnpm, never npm or yarn.
 5. **Every visible text goes through `t('English text')`** with a Khmer line in `i18n.km.ts`. Say in the pull request which Khmer lines are new, so a native speaker can check them.
 6. **Phone first** for driver pages: check them at 375 px wide.
 7. **Secrets** go only in `.env` or the host's settings. Never in code, `.env.example`, a commit or a chat. The Supabase secret key must never reach `apps/web`.
-8. **No Grab name, logo or claim of a Grab connection.** EV360 is our own project.
+8. **The name "Grab EV360" is allowed, as our concept for Grab × DICHI Techpreneur 2.0.** Never copy Grab's logo or lettering: use our own mark. Every page keeps the line saying it is not an official Grab product, and nothing may claim Grab built, approved or runs it.
 9. **Stay in the MVP.** Not now: GrabCoins, charging, used EV market, service bookings, care plans, trial, installments, support chat. They exist in the tag `showcase-v1`; do not bring them back unless a task says so.
 
 ## Working with other people's agents

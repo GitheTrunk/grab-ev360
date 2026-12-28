@@ -12,6 +12,8 @@ export interface VehicleType {
   elec_month: number; // charging cost per month on EV
   maint_fuel: number; // service cost per month, petrol
   maint_ev: number; // service cost per month, EV
+  range_km?: number | null; // EV range on a full charge
+  tradein_est?: number | null; // typical trade-in value, before a dealer looks at the vehicle
 }
 
 export interface Dealer {
@@ -35,6 +37,18 @@ export interface Driver {
   stage: DriverStage;
   offer_id: string | null;
   handover_at: string | null; // ISO time the driver proposed
+}
+
+/** One working day of a driver: what a ride platform would know, plus energy costs. */
+export interface DriverDay {
+  id: string;
+  driver_id: string;
+  day: number; // 1 is the latest working day
+  trips: number;
+  km: number;
+  earnings: number;
+  fuel_cost: number;
+  charge_cost: number; // estimated cost of driving the same distance on an EV
 }
 
 /** A driver asking dealers to value the old vehicle and send an EV offer. */
@@ -75,6 +89,7 @@ export interface Db {
   requests: OfferRequest[];
   offers: Offer[];
   events: EventRow[];
+  driver_days: DriverDay[];
 }
 
 export type Table = keyof Db;

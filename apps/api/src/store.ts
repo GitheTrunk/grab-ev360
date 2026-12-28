@@ -69,6 +69,8 @@ export class SupabaseStore implements Store {
     const rows: unknown[] = [];
     for (let from = 0; ; from += PAGE) {
       const { data, error } = await this.sb.from(table).select('*').order('id').range(from, from + PAGE - 1);
+      // A database without the newest migration has no daily records yet: use the typical costs instead.
+      if (error?.code === 'PGRST205' && table === 'driver_days') return [] as unknown as Db[T];
       if (error) throw new Error(`Reading ${table} failed: ${error.message}`);
       rows.push(...data);
       if (data.length < PAGE) return rows as Db[T];
