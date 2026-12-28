@@ -4,6 +4,8 @@
 do $test$ begin
 
 update public.drivers set stage = 'new', offer_id = null, handover_at = null, handover_ok = false where id like 'drv\_test\_%';
+delete from public.payments where offer_id in (select id from public.offers where driver_id like 'drv\_test\_%' or dealer_id like 'dlr\_test\_%');
+delete from public.declines where dealer_id like 'dlr\_test\_%' or request_id in (select id from public.requests where driver_id like 'drv\_test\_%');
 delete from public.offers where driver_id like 'drv\_test\_%' or dealer_id like 'dlr\_test\_%';
 delete from public.requests where driver_id like 'drv\_test\_%';
 delete from public.comparisons where driver_id like 'drv\_test\_%';
@@ -36,45 +38,46 @@ insert into public.evs (id, type, model, price, range_km, kwh_100km, stock) valu
   ('ev_test_4w_b', '4W', 'Test E-car', 28900, 350, 16, 3)
 on conflict (id) do update set type = excluded.type, model = excluded.model, price = excluded.price, range_km = excluded.range_km, kwh_100km = excluded.kwh_100km, stock = excluded.stock;
 
-insert into public.products (id, name, types, terms, min_down_pct, fee_pct, min_earn_month, min_months_driving, share_pct, active, created_at) values
-  ('prd_test_standard', 'Test Standard plan', array['2W','3W','4W']::text[], array[12,24,36,48]::int[], 20, 18, 200, 6, 30, true, '2026-12-27T00:00:00.000Z'),
-  ('prd_test_low_fee', 'Test Low-fee plan', array['3W']::text[], array[12,24,36]::int[], 20, 9, 600, 12, 30, false, '2026-12-27T00:01:00.000Z')
-on conflict (id) do update set name = excluded.name, types = excluded.types, terms = excluded.terms, min_down_pct = excluded.min_down_pct, fee_pct = excluded.fee_pct, min_earn_month = excluded.min_earn_month, min_months_driving = excluded.min_months_driving, share_pct = excluded.share_pct, active = excluded.active, created_at = excluded.created_at;
+insert into public.products (id, name, types, terms, min_down_pct, fee_pct, min_earn_month, min_months_driving, share_pct, needs_approval, active, created_at) values
+  ('prd_test_standard', 'Test 20% down', array['2W','3W','4W']::text[], array[12,24,36]::int[], 20, 18, 200, 6, 30, false, true, '2026-12-27T00:00:00.000Z'),
+  ('prd_test_down10', 'Test 10% down', array['2W','3W','4W']::text[], array[12,24,36]::int[], 10, 18, 600, 12, 30, true, true, '2026-12-27T00:01:00.000Z'),
+  ('prd_test_down0', 'Test 0% down', array['2W','3W','4W']::text[], array[12,24,36]::int[], 0, 18, 800, 24, 30, true, true, '2026-12-27T00:02:00.000Z')
+on conflict (id) do update set name = excluded.name, types = excluded.types, terms = excluded.terms, min_down_pct = excluded.min_down_pct, fee_pct = excluded.fee_pct, min_earn_month = excluded.min_earn_month, min_months_driving = excluded.min_months_driving, share_pct = excluded.share_pct, needs_approval = excluded.needs_approval, active = excluded.active, created_at = excluded.created_at;
 
-insert into public.drivers (id, name, type, old_vehicle, old_year, earn_day, debt_day, other_debt_day, months_driving, stage, offer_id, handover_at, handover_ok) values
-  ('drv_test_1', 'Dara', '3W', 'TVS King', 2019, 38, 5, 0, 24, 'new', null, null, false),
-  ('drv_test_2', 'Sokha', '4W', 'Toyota Prius', 2012, 64, 0, 0, 18, 'new', null, null, false),
-  ('drv_test_3', 'Vuthy', '3W', 'Bajaj RE', 2014, 33, 4, 0, 25, 'new', null, null, false),
-  ('drv_test_4', 'Rithy', '2W', 'Honda Dream', 2013, 16, 2, 0, 32, 'new', null, null, false),
-  ('drv_test_5', 'Piseth', '4W', 'Toyota Prius', 2021, 37, 4, 0, 39, 'new', null, null, false),
-  ('drv_test_6', 'Bopha', '3W', 'Bajaj RE', 2019, 51, 3, 0, 6, 'new', null, null, false),
-  ('drv_test_7', 'Samnang', '2W', 'Suzuki Smash', 2019, 17, 5, 0, 13, 'new', null, null, false),
-  ('drv_test_8', 'Sovann', '4W', 'Toyota Prius', 2013, 43, 6, 0, 20, 'new', null, null, false),
-  ('drv_test_9', 'Chenda', '3W', 'Bajaj RE', 2021, 26, 1, 0, 27, 'new', null, null, false),
-  ('drv_test_10', 'Virak', '2W', 'Honda Dream', 2017, 14, 2, 0, 34, 'new', null, null, false),
-  ('drv_test_11', 'Ratha', '4W', 'Toyota Prius', 2019, 51, 6, 0, 41, 'new', null, null, false),
-  ('drv_test_12', 'Sreymom', '3W', 'TVS King', 2017, 24, 2, 0, 8, 'new', null, null, false),
-  ('drv_test_13', 'Makara', '2W', 'Honda Dream', 2019, 22, 1, 0, 15, 'new', null, null, false),
-  ('drv_test_14', 'Kosal', '4W', 'Toyota Camry', 2021, 72, 4, 0, 22, 'new', null, null, false),
-  ('drv_test_15', 'Phearum', '3W', 'Bajaj RE', 2015, 30, 1, 0, 29, 'new', null, null, false),
-  ('drv_test_16', 'Sophal', '2W', 'Honda Dream', 2016, 19, 5, 0, 36, 'new', null, null, false),
-  ('drv_test_17', 'Chanthou', '4W', 'Toyota Camry', 2014, 54, 4, 0, 43, 'new', null, null, false),
-  ('drv_test_18', 'Borey', '3W', 'TVS King', 2015, 48, 6, 0, 10, 'new', null, null, false),
-  ('drv_test_19', 'Veasna', '2W', 'Honda Dream', 2017, 15, 4, 0, 17, 'new', null, null, false),
-  ('drv_test_20', 'Narith', '4W', 'Toyota Camry', 2013, 36, 5, 0, 24, 'new', null, null, false),
-  ('drv_test_21', 'Sothea', '3W', 'TVS King', 2018, 29, 2, 0, 31, 'new', null, null, false),
-  ('drv_test_22', 'Rachana', '2W', 'Suzuki Smash', 2013, 21, 6, 0, 38, 'new', null, null, false),
-  ('drv_test_23', 'Pheakdey', '4W', 'Toyota Camry', 2015, 34, 5, 0, 5, 'new', null, null, false),
-  ('drv_test_24', 'Kunthea', '3W', 'TVS King', 2014, 38, 4, 0, 12, 'new', null, null, false),
-  ('drv_test_25', 'Sambath', '2W', 'Honda Dream', 2020, 13, 6, 0, 19, 'new', null, null, false),
-  ('drv_test_26', 'Thearith', '4W', 'Toyota Camry', 2012, 51, 2, 0, 26, 'new', null, null, false),
-  ('drv_test_27', 'Mony', '3W', 'Bajaj RE', 2017, 40, 0, 0, 33, 'new', null, null, false),
-  ('drv_test_28', 'Sreyneang', '2W', 'Honda Dream', 2012, 18, 3, 0, 40, 'new', null, null, false),
-  ('drv_test_29', 'Visal', '4W', 'Toyota Prius', 2018, 46, 0, 0, 7, 'new', null, null, false),
-  ('drv_test_30', 'Monorom', '3W', 'TVS King', 2012, 50, 6, 0, 14, 'new', null, null, false),
-  ('drv_test_31', 'Leakhena', '2W', 'Suzuki Smash', 2013, 24, 1, 0, 21, 'new', null, null, false),
-  ('drv_test_32', 'Panha', '4W', 'Toyota Prius', 2012, 68, 6, 0, 28, 'new', null, null, false)
-on conflict (id) do update set name = excluded.name, type = excluded.type, old_vehicle = excluded.old_vehicle, old_year = excluded.old_year, earn_day = excluded.earn_day, debt_day = excluded.debt_day, other_debt_day = excluded.other_debt_day, months_driving = excluded.months_driving, stage = excluded.stage, offer_id = excluded.offer_id, handover_at = excluded.handover_at, handover_ok = excluded.handover_ok;
+insert into public.drivers (id, name, type, old_vehicle, old_year, earn_day, debt_day, other_debt_day, months_driving, stage, offer_id, handover_at, handover_ok, trade_in, vehicle_loan, completed_at) values
+  ('drv_test_1', 'Dara', '3W', 'TVS King', 2019, 38, 5, 0, 24, 'new', null, null, false, true, 0, null),
+  ('drv_test_2', 'Sokha', '4W', 'Toyota Prius', 2012, 64, 0, 0, 18, 'new', null, null, false, true, 0, null),
+  ('drv_test_3', 'Vuthy', '3W', 'Bajaj RE', 2014, 33, 4, 0, 25, 'new', null, null, false, true, 0, null),
+  ('drv_test_4', 'Rithy', '2W', 'Honda Dream', 2013, 16, 2, 0, 32, 'new', null, null, false, true, 0, null),
+  ('drv_test_5', 'Piseth', '4W', 'Toyota Prius', 2021, 37, 4, 0, 39, 'new', null, null, false, true, 0, null),
+  ('drv_test_6', 'Bopha', '3W', 'Bajaj RE', 2019, 51, 3, 0, 6, 'new', null, null, false, true, 0, null),
+  ('drv_test_7', 'Samnang', '2W', 'Suzuki Smash', 2019, 17, 5, 0, 13, 'new', null, null, false, true, 0, null),
+  ('drv_test_8', 'Sovann', '4W', 'Toyota Prius', 2013, 43, 6, 0, 20, 'new', null, null, false, true, 0, null),
+  ('drv_test_9', 'Chenda', '3W', 'Bajaj RE', 2021, 26, 1, 0, 27, 'new', null, null, false, true, 0, null),
+  ('drv_test_10', 'Virak', '2W', 'Honda Dream', 2017, 14, 2, 0, 34, 'new', null, null, false, true, 0, null),
+  ('drv_test_11', 'Ratha', '4W', 'Toyota Prius', 2019, 51, 6, 0, 41, 'new', null, null, false, true, 0, null),
+  ('drv_test_12', 'Sreymom', '3W', 'TVS King', 2017, 24, 2, 0, 8, 'new', null, null, false, true, 0, null),
+  ('drv_test_13', 'Makara', '2W', 'Honda Dream', 2019, 22, 1, 0, 15, 'new', null, null, false, true, 0, null),
+  ('drv_test_14', 'Kosal', '4W', 'Toyota Camry', 2021, 72, 4, 0, 22, 'new', null, null, false, true, 0, null),
+  ('drv_test_15', 'Phearum', '3W', 'Bajaj RE', 2015, 30, 1, 0, 29, 'new', null, null, false, true, 0, null),
+  ('drv_test_16', 'Sophal', '2W', 'Honda Dream', 2016, 19, 5, 0, 36, 'new', null, null, false, true, 0, null),
+  ('drv_test_17', 'Chanthou', '4W', 'Toyota Camry', 2014, 54, 4, 0, 43, 'new', null, null, false, true, 0, null),
+  ('drv_test_18', 'Borey', '3W', 'TVS King', 2015, 48, 6, 0, 10, 'new', null, null, false, true, 0, null),
+  ('drv_test_19', 'Veasna', '2W', 'Honda Dream', 2017, 15, 4, 0, 17, 'new', null, null, false, true, 0, null),
+  ('drv_test_20', 'Narith', '4W', 'Toyota Camry', 2013, 36, 5, 0, 24, 'new', null, null, false, true, 0, null),
+  ('drv_test_21', 'Sothea', '3W', 'TVS King', 2018, 29, 2, 0, 31, 'new', null, null, false, true, 0, null),
+  ('drv_test_22', 'Rachana', '2W', 'Suzuki Smash', 2013, 21, 6, 0, 38, 'new', null, null, false, true, 0, null),
+  ('drv_test_23', 'Pheakdey', '4W', 'Toyota Camry', 2015, 34, 5, 0, 5, 'new', null, null, false, true, 0, null),
+  ('drv_test_24', 'Kunthea', '3W', 'TVS King', 2014, 38, 4, 0, 12, 'new', null, null, false, true, 0, null),
+  ('drv_test_25', 'Sambath', '2W', 'Honda Dream', 2020, 13, 6, 0, 19, 'new', null, null, false, true, 0, null),
+  ('drv_test_26', 'Thearith', '4W', 'Toyota Camry', 2012, 51, 2, 0, 26, 'new', null, null, false, true, 0, null),
+  ('drv_test_27', 'Mony', '3W', 'Bajaj RE', 2017, 40, 0, 0, 33, 'new', null, null, false, true, 0, null),
+  ('drv_test_28', 'Sreyneang', '2W', 'Honda Dream', 2012, 18, 3, 0, 40, 'new', null, null, false, true, 0, null),
+  ('drv_test_29', 'Visal', '4W', 'Toyota Prius', 2018, 46, 0, 0, 7, 'new', null, null, false, true, 0, null),
+  ('drv_test_30', 'Monorom', '3W', 'TVS King', 2012, 50, 6, 0, 14, 'new', null, null, false, true, 0, null),
+  ('drv_test_31', 'Leakhena', '2W', 'Suzuki Smash', 2013, 24, 1, 0, 21, 'new', null, null, false, true, 0, null),
+  ('drv_test_32', 'Panha', '4W', 'Toyota Prius', 2012, 68, 6, 0, 28, 'new', null, null, false, true, 0, null)
+on conflict (id) do update set name = excluded.name, type = excluded.type, old_vehicle = excluded.old_vehicle, old_year = excluded.old_year, earn_day = excluded.earn_day, debt_day = excluded.debt_day, other_debt_day = excluded.other_debt_day, months_driving = excluded.months_driving, stage = excluded.stage, offer_id = excluded.offer_id, handover_at = excluded.handover_at, handover_ok = excluded.handover_ok, trade_in = excluded.trade_in, vehicle_loan = excluded.vehicle_loan, completed_at = excluded.completed_at;
 
 insert into public.driver_days (id, driver_id, day, trips, km, earnings, fuel_cost) values
   ('day_test_3_01', 'drv_test_3', 1, 15, 88, 35.01, 4.16),

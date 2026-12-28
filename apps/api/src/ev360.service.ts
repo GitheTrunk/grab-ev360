@@ -1,10 +1,10 @@
 import { BadRequestException, Inject, Injectable, NotFoundException, UnauthorizedException } from '@nestjs/common';
 import { randomUUID } from 'node:crypto';
-import { balance, bestPlan, cashDown, dailyPayment, isAffordable, monthlyPayment, monthsToAfford, SAFE_PCT, safeLimit, totalFee, tradeinByYear, WORK_DAYS_PER_MONTH } from './rules.js';
+import { balance, bestPlan, cashDown, dailyPayment, dayInCambodia, dueOn, isAffordable, monthlyPayment, monthsToAfford, planOptions, SAFE_PCT, safeLimit, totalFee, tradeinByYear, tradeinCredit, WORK_DAYS_PER_MONTH } from './rules.js';
 import { checkPassword, GuessGuard, hashPassword, LOCAL_PASSWORD, makePassword, production, sameText, staffPassword, staffVersion } from './passwords.js';
 import { sessionFrom, signedIn } from './session.js';
 import { STORE, type Store } from './store.js';
-import type { Driver, Ev, EventRow, Offer, RepaymentProduct, VType } from './types.js';
+import type { DeclineReason, Driver, Ev, EventRow, Offer, Payment, RepaymentProduct, VType } from './types.js';
 
 const id = (prefix: string) => `${prefix}_${randomUUID()}`;
 const now = () => new Date().toISOString();
@@ -28,6 +28,30 @@ const TYPES: VType[] = ['2W', '3W', '4W'];
 
 /** What a payment means for the driver, worked out the same way everywhere. */
 const cost = (o: Offer) => ({ daily: dailyPayment(o), monthly: monthlyPayment(o), cash_down: cashDown(o), balance: balance(o), total_fee: totalFee(o) });
+
+const DECLINE_REASONS: DeclineReason[] = ['stock', 'condition', 'papers', 'loan', 'other'];
+
+/** Where the repayments of a completed trade-in stand: a few paid ones and the next ones. */
+function repayments(o: Offer, start: string, payments: Payment[]) {
+  const amount = monthlyPayment(o);
+  const count = amount > 0 ? Number(o.months) : 0;
+  const total = Math.round(amount * count * 100) / 100;
+  const done = payments.filter((p) => p.offer_id === o.id);
+  const cents = done.reduce((n, p) => n + Math.round(Number(p.amount) * 100), 0);
+  const today = dayInCambodia(Date.now());
+  const rows = Array.from({ length: count }, (_, i) => {
+    const n = i + 1;
+    const paid = done.find((p) => p.n === n);
+    const due = dueOn(start, n);
+    return { n, due, amount, paid_at: paid?.created_at ?? null, late: !paid && due < today };
+  });
+  return {
+    start: dayInCambodia(start), count, total, paid_count: done.length, paid: cents / 100, left: Math.round(total * 100 - cents) / 100,
+    late: rows.filter((x) => x.late).length,
+    next: rows[done.length] ?? null,
+    rows: rows.slice(Math.max(0, done.length - 3), done.length + 6),
+  };
+}
 
 @Injectable()
 export class Ev360Service {
@@ -125,7 +149,9 @@ export class Ev360Service {
 
   async hostHome(driverId: string) {
     const d = await this.driver(driverId);
-    const [allDays, offers] = await Promise.all([this.store.all('driver_days'), this.store.all('offers')]);
+    const [allDays, offers, payments] = await Promise.all([this.store.all('driver_days'), this.store.all('offers'), this.store.all('payments')]);
+    const mine = d.stage === 'completed' && offers.find((o) => o.id === d.offer_id);
+    const next = mine && d.completed_at ? repayments(mine, d.completed_at, payments).next : null;
     const days = allDays.filter((x) => x.driver_id === d.id).sort((a, b) => a.day - b.day)
       .map(({ day, trips, km, earnings }) => ({ day, trips, km, earnings }));
     const sum = (key: 'trips' | 'km' | 'earnings') => Math.round(days.reduce((n, x) => n + Number(x[key]), 0));
@@ -134,17 +160,24 @@ export class Ev360Service {
       days,
       total: { days: days.length, trips: sum('trips'), km: sum('km'), earnings: sum('earnings') },
       // What EV360 sends back, so the driver sees news without opening it.
-      ev360: { stage: d.stage, offers: offers.filter((o) => o.driver_id === d.id && o.status === 'sent').length, handover_at: d.handover_at, handover_ok: d.handover_ok },
+      ev360: { stage: d.stage, offers: offers.filter((o) => o.driver_id === d.id && o.status === 'sent').length, handover_at: d.handover_at, handover_ok: d.handover_ok, next_payment: next && { due: next.due, amount: next.amount, late: next.late } },
     };
   }
 
   // ---------- Driver ----------
 
-  /** Loans outside the driver app. They lower the safe limit, so they are fixed once dealers have been asked. */
-  async setOtherLoans(driverId: string, perDay: unknown) {
+  /** What only the driver knows: whether to trade in, what is still owed on the old vehicle, and loans paid elsewhere, per day. Fixed once dealers have been asked. */
+  async setDetails(driverId: string, body: { tradeIn?: unknown; vehicleLoan?: unknown; perDay?: unknown }) {
     const d = await this.driver(driverId);
-    const other_debt_day = num(perDay, 'perDay', 0, 1000);
-    const ok = await this.store.update('drivers', d.id, { other_debt_day }, { stage: 'new' });
+    const patch: Partial<Driver> = {};
+    if (body.perDay !== undefined) patch.other_debt_day = num(body.perDay, 'perDay', 0, 1000);
+    if (body.vehicleLoan !== undefined) patch.vehicle_loan = num(body.vehicleLoan, 'vehicleLoan', 0, 100000);
+    if (body.tradeIn !== undefined) {
+      if (typeof body.tradeIn !== 'boolean') throw new BadRequestException('tradeIn must be true or false');
+      patch.trade_in = body.tradeIn;
+    }
+    if (!Object.keys(patch).length) throw new BadRequestException('Nothing to change');
+    const ok = await this.store.update('drivers', d.id, patch, { stage: 'new' });
     if (!ok) throw new BadRequestException('You have already asked for offers');
     return this.driverView(driverId);
   }
@@ -167,7 +200,9 @@ export class Ev360Service {
     const usage = days.length ? { days: days.length, trips_day: Math.round(avg('trips')), km_day: Math.round(avg('km')) } : null;
     const kmMonth = usage ? Math.round(avg('km') * WORK_DAYS_PER_MONTH) : null;
     const fuel = Math.round((usage ? avg('fuel_cost') * WORK_DAYS_PER_MONTH : Number(own.fuel_month)) + Number(own.maint_fuel));
-    const tradein = tradeinByYear(Number(own.tradein_est ?? 0), d.old_year);
+    // Someone who keeps the old vehicle also keeps its loan, so neither counts here.
+    const tradein = d.trade_in ? tradeinByYear(Number(own.tradein_est ?? 0), d.old_year) : 0;
+    const who = { ...d, vehicle_loan: d.trade_in ? Number(d.vehicle_loan) : 0 };
 
     const choices = evs.map((e) => {
       const vt = types.find((t) => t.id === e.type)!;
@@ -177,7 +212,8 @@ export class Ev360Service {
         id: e.id, type: e.type, model: e.model, price: e.price, range_km: e.range_km, stock: e.stock,
         covers_day: usage ? e.range_km >= usage.km_day : null,
         savings: { fuel_month: fuel, ev_month: ev, save_month: fuel - ev },
-        ...bestPlan(e.price, tradein, e.type, d, products),
+        ...bestPlan(e.price, tradein, e.type, who, products),
+        ...planOptions(e.price, tradein, e.type, who, products),
       };
     });
     return { usage, kmMonth, price, choices };
@@ -185,20 +221,25 @@ export class Ev360Service {
 
   async driverView(driverId: string) {
     const d = await this.driver(driverId);
-    const [dealers, offers, requests, comparisons, { usage, choices }] = await Promise.all([
+    const [dealers, declines, payments, offers, requests, comparisons, { usage, choices }] = await Promise.all([
       this.store.all('dealers'),
+      this.store.all('declines'),
+      this.store.all('payments'),
       this.store.all('offers'),
       this.store.all('requests'),
       this.store.all('comparisons'),
       this.compare(d),
     ]);
-    const request = requests.filter((r) => r.driver_id === d.id).sort(newestFirst)[0];
+    const request = requests.find((r) => r.driver_id === d.id && r.status !== 'cancelled');
+    const dealerName = (dealerId: string) => dealers.find((x) => x.id === dealerId)?.name ?? 'Dealer';
     const mine = offers
-      .filter((o) => o.driver_id === d.id)
+      // A dealer who took an offer back is in `declines` instead.
+      .filter((o) => o.request_id === request?.id && !declines.some((x) => x.request_id === o.request_id && x.dealer_id === o.dealer_id))
       .map((o) => ({
         ...o,
         ...cost(o),
-        dealer: dealers.find((x) => x.id === o.dealer_id)?.name ?? 'Dealer',
+        dealer: dealerName(o.dealer_id),
+        credit: tradeinCredit(o),
         cap: safeLimit(d, o.share_pct),
         affordable: isAffordable(o, d),
         months_needed: monthsToAfford(o, d, request?.terms ?? []),
@@ -211,6 +252,8 @@ export class Ev360Service {
     const wanted = request && choices.find((e) => e.id === request.ev_id);
     const saved = request && comparisons.find((c) => c.id === request.id);
     const share = request?.share_pct ?? SAFE_PCT;
+    const accepted = mine.find((o) => o.id === d.offer_id) ?? null;
+    const said_no = declines.filter((x) => x.request_id === request?.id).map((x) => ({ dealer: dealerName(x.dealer_id), reason: x.reason, note: x.note }));
     return {
       driver: d,
       usage,
@@ -220,11 +263,15 @@ export class Ev360Service {
       share_pct: share,
       cap: safeLimit(d, share),
       offers: mine,
-      accepted: mine.find((o) => o.id === d.offer_id) ?? null,
+      accepted,
+      declines: said_no,
+      // Nobody is left to wait for.
+      all_declined: d.stage === 'requested' && said_no.length > 0 && said_no.length >= dealers.filter((x) => x.types.includes(request!.type)).length,
+      my_ev: accepted && d.stage === 'completed' && d.completed_at ? repayments(accepted, d.completed_at, payments) : null,
     };
   }
 
-  async requestOffers(driverId: string, evId: unknown) {
+  async requestOffers(driverId: string, evId: unknown, productId?: unknown) {
     const d = await this.driver(driverId);
     if (d.stage !== 'new') throw new BadRequestException('You have already asked for offers');
     const { choices, kmMonth, price } = await this.compare(d);
@@ -232,7 +279,9 @@ export class Ev360Service {
     if (!ev) throw new NotFoundException('Choose an EV first');
     if (ev.stock < 1) throw new BadRequestException('This EV is out of stock. Choose another one');
     if (!ev.plan) throw new BadRequestException('No repayment plan is open to you for this EV');
-    const { product_id, fee_pct, min_down_pct, share_pct } = ev.plan;
+    const plan = productId === undefined ? ev.plan : ev.options.find((x) => x.product_id === productId);
+    if (!plan) throw new BadRequestException('This repayment plan is not open to you any more. Choose again');
+    const { product_id, fee_pct, min_down_pct, share_pct, vehicle_loan, needs_approval } = plan;
     const terms = (await this.store.all('products')).find((p) => p.id === product_id)!.terms;
     // Moving on from 'new' works only once, so a double tap cannot make two requests.
     const moved = await this.store.update('drivers', d.id, { stage: 'requested' }, { stage: 'new' });
@@ -245,13 +294,21 @@ export class Ev360Service {
       });
       await this.store.insert('requests', {
         id: requestId, driver_id: d.id, vehicle: d.old_vehicle, year: d.old_year, type: ev.type, ev_id: ev.id,
-        product_id, fee_pct, min_down_pct, share_pct, terms, status: 'open', created_at: now(),
+        product_id, fee_pct, min_down_pct, share_pct, vehicle_loan, needs_approval, trade_in: d.trade_in, terms, status: 'open', created_at: now(),
       });
     } catch (e) {
       await this.store.update('drivers', d.id, { stage: 'new' }, { stage: 'requested' });
       throw e;
     }
     await this.log('driver', `${d.name} asked for offers on a ${ev.model}`);
+    return this.driverView(driverId);
+  }
+
+  /** Before accepting an offer, the driver may take the request back and choose another EV. */
+  async cancelRequest(driverId: string) {
+    const d = await this.driver(driverId);
+    if ((await this.store.cancel(d.id)) === 'late') throw new BadRequestException('There is no open request to cancel');
+    await this.log('driver', `${d.name} took back the request`);
     return this.driverView(driverId);
   }
 
@@ -291,7 +348,9 @@ export class Ev360Service {
 
   async dealerView(dealerId: string) {
     const dealer = await this.dealer(dealerId);
-    const [drivers, requests, offers, evs] = await Promise.all([
+    const [declines, payments, drivers, requests, offers, evs] = await Promise.all([
+      this.store.all('declines'),
+      this.store.all('payments'),
       this.store.all('drivers'),
       this.store.all('requests'),
       this.store.all('offers'),
@@ -304,22 +363,28 @@ export class Ev360Service {
         .sort(newestFirst)
         .map(({ driver_id, ...r }) => {
           const d = drivers.find((x) => x.id === driver_id)!;
-          const mine = offers.find((o) => o.driver_id === driver_id && o.dealer_id === dealer.id);
+          const mine = offers.find((o) => o.request_id === r.id && o.dealer_id === dealer.id);
+          const no = declines.find((x) => x.request_id === r.id && x.dealer_id === dealer.id);
           const won = mine?.status === 'accepted';
           const ev = evs.find((e) => e.id === r.ev_id);
           return {
             ...r,
-            old_type: d.type,
+            // Someone who keeps the old vehicle does not show it.
+            vehicle: r.trade_in ? r.vehicle : null,
+            year: r.trade_in ? r.year : null,
+            old_type: r.trade_in ? d.type : null,
             ev: ev ? { model: ev.model, price: ev.price, stock: ev.stock } : null,
             cap: safeLimit(d, r.share_pct),
             my_offer: mine
               ? { id: mine.id, ev_model: mine.ev_model, price: mine.price, tradein_value: mine.tradein_value, months: mine.months, status: mine.status, daily: dailyPayment(mine) }
               : null,
+            declined: no ? { reason: no.reason, note: no.note } : null,
             // Privacy: who the driver is stays hidden until they accept this dealer's offer.
             driver: won ? d.name : null,
             stage: won ? d.stage : null,
             handover_at: won ? d.handover_at : null,
             handover_ok: won ? d.handover_ok : false,
+            repayments: won && d.stage === 'completed' && d.completed_at ? repayments(mine, d.completed_at, payments) : null,
           };
         }),
     };
@@ -331,20 +396,21 @@ export class Ev360Service {
     const request = (await this.store.all('requests')).find((r) => r.id === body.requestId);
     if (!request || !dealer.types.includes(request.type)) throw new NotFoundException('Request not found');
     if (request.status !== 'open') throw new BadRequestException('This request is closed');
+    if (await this.declined(request.id, dealer.id)) throw new BadRequestException('You have declined this request');
     const ev = (await this.store.all('evs')).find((x) => x.id === request.ev_id);
     if (!ev) throw new BadRequestException('This request has no EV. Ask the driver to send it again');
     const price = num(body.price, 'price', 500, 100000);
     const months = Number(body.months);
     if (!request.terms.includes(months)) throw new BadRequestException(`months must be one of ${request.terms.join(', ')}`);
-    const terms = { price, tradein_value: num(body.tradeinValue, 'tradeinValue', 0, price), months };
-    const earlier = (await this.store.all('offers')).find((o) => o.dealer_id === dealer.id && o.driver_id === request.driver_id);
+    const terms = { price, tradein_value: request.trade_in ? num(body.tradeinValue, 'tradeinValue', 0, price + Number(request.vehicle_loan)) : 0, months };
+    const earlier = (await this.store.all('offers')).find((o) => o.dealer_id === dealer.id && o.request_id === request.id);
     if (earlier) {
       const changed = await this.store.update('offers', earlier.id, terms, { status: 'sent' });
       if (!changed) throw new BadRequestException('This request is closed');
     } else {
       const offer: Offer = {
-        id: id('off'), driver_id: request.driver_id, dealer_id: dealer.id, type: request.type, ev_id: ev.id, ev_model: ev.model,
-        product_id: request.product_id, fee_pct: request.fee_pct, min_down_pct: request.min_down_pct, share_pct: request.share_pct,
+        id: id('off'), request_id: request.id, driver_id: request.driver_id, dealer_id: dealer.id, type: request.type, ev_id: ev.id, ev_model: ev.model,
+        product_id: request.product_id, fee_pct: request.fee_pct, min_down_pct: request.min_down_pct, share_pct: request.share_pct, vehicle_loan: request.vehicle_loan, needs_approval: request.needs_approval,
         ...terms, status: 'sent', created_at: now(),
       };
       await this.store.insert('offers', offer);
@@ -353,11 +419,52 @@ export class Ev360Service {
     return this.dealerView(dealerId);
   }
 
+  private async declined(requestId: string, dealerId: string) {
+    return (await this.store.all('declines')).some((x) => x.request_id === requestId && x.dealer_id === dealerId);
+  }
+
+  /** The dealer will not make an offer, or takes back the one they sent. The driver sees the reason. */
+  async declineRequest(dealerId: string, requestId: string, body: { reason?: unknown; note?: unknown }) {
+    const dealer = await this.dealer(dealerId);
+    const request = (await this.store.all('requests')).find((r) => r.id === requestId);
+    if (!request || !dealer.types.includes(request.type)) throw new NotFoundException('Request not found');
+    if (request.status !== 'open') throw new BadRequestException('This request is closed');
+    if (!DECLINE_REASONS.includes(body.reason as DeclineReason)) throw new BadRequestException('Choose a reason');
+    const note = typeof body.note === 'string' ? body.note.trim() : '';
+    if (note.length > 200) throw new BadRequestException('Keep the note under 200 characters');
+    if (body.reason === 'other' && !note) throw new BadRequestException('Write the reason in the note');
+    if (await this.declined(request.id, dealer.id)) throw new BadRequestException('You have declined this request');
+    const offer = (await this.store.all('offers')).find((o) => o.request_id === request.id && o.dealer_id === dealer.id);
+    // Works only while the driver has not accepted it.
+    if (offer && !(await this.store.update('offers', offer.id, { status: 'declined' }, { status: 'sent' }))) throw new BadRequestException('This request is closed');
+    await this.store.insert('declines', { id: `dec_${request.id}_${dealer.id}`, request_id: request.id, dealer_id: dealer.id, reason: body.reason as DeclineReason, note, created_at: now() });
+    await this.log('dealer', `${dealer.name} declined a request`);
+    return this.dealerView(dealerId);
+  }
+
+  /** The dealer received the next payment. `n` is the one they saw, so a double tap records it once. */
+  async recordPayment(dealerId: string, requestId: string, n: unknown) {
+    const { dealer, offer, driver } = await this.won(dealerId, requestId);
+    if (driver.stage !== 'completed' || !driver.completed_at) throw new BadRequestException('Payments start after the handover');
+    const { next } = repayments(offer, driver.completed_at, await this.store.all('payments'));
+    if (!next) throw new BadRequestException('Everything is paid');
+    const id = `pay_${offer.id}_${next.n}`;
+    if (n !== next.n) throw new BadRequestException('This payment is already recorded');
+    try {
+      await this.store.insert('payments', { id, offer_id: offer.id, n: next.n, amount: next.amount, created_at: now() });
+    } catch (e) {
+      if ((await this.store.all('payments')).some((p) => p.id === id)) throw new BadRequestException('This payment is already recorded');
+      throw e;
+    }
+    await this.log('dealer', `${dealer.name} received payment ${next.n}`);
+    return this.dealerView(dealerId);
+  }
+
   /** The accepted offer behind a request, only for the dealer who won it. */
   private async won(dealerId: string, requestId: string) {
     const dealer = await this.dealer(dealerId);
     const request = (await this.store.all('requests')).find((r) => r.id === requestId);
-    const offer = request && (await this.store.all('offers')).find((o) => o.driver_id === request.driver_id && o.dealer_id === dealer.id && o.status === 'accepted');
+    const offer = request && (await this.store.all('offers')).find((o) => o.request_id === request.id && o.dealer_id === dealer.id && o.status === 'accepted');
     if (!offer) throw new NotFoundException('Request not found');
     return { dealer, offer, driver: await this.driver(offer.driver_id) };
   }
@@ -402,6 +509,7 @@ export class Ev360Service {
       min_earn_month: num(body.min_earn_month, 'min_earn_month', 0, 10000),
       min_months_driving: whole(body.min_months_driving, 'min_months_driving', 0, 120),
       share_pct: num(body.share_pct, 'share_pct', 5, SAFE_PCT),
+      needs_approval: body.needs_approval === true,
       active: body.active === true,
     };
   }
@@ -436,7 +544,8 @@ export class Ev360Service {
   }
 
   async staffView() {
-    const [drivers, dealers, requests, offers, events, evs, products, comparisons, access] = await Promise.all([
+    const [declines, drivers, dealers, requests, offers, events, evs, products, comparisons, access] = await Promise.all([
+      this.store.all('declines'),
       this.store.all('drivers'),
       this.store.all('dealers'),
       this.store.all('requests'),
@@ -449,12 +558,12 @@ export class Ev360Service {
     ]);
     const rows = requests.sort(newestFirst).map((r) => {
       const d = drivers.find((x) => x.id === r.driver_id)!;
-      const theirs = offers.filter((o) => o.driver_id === d.id);
+      const theirs = offers.filter((o) => o.request_id === r.id);
       const accepted = theirs.find((o) => o.status === 'accepted');
       return {
-        id: r.id, created_at: r.created_at, driver: d.name, type: r.type, vehicle: r.vehicle, year: r.year,
-        stage: d.stage, offers: theirs.length, ev: evs.find((e) => e.id === r.ev_id)?.model ?? null,
-        save_month: comparisons.find((c) => c.id === r.id)?.save_month ?? null, dealer: dealers.find((x) => x.id === accepted?.dealer_id)?.name ?? null, handover_at: d.handover_at,
+        id: r.id, created_at: r.created_at, driver: d.name, type: r.type, vehicle: r.trade_in ? `${r.year} ${r.vehicle}` : null,
+        stage: r.status === 'cancelled' ? ('cancelled' as const) : d.stage, offers: theirs.length, declined: declines.filter((x) => x.request_id === r.id).length, ev: evs.find((e) => e.id === r.ev_id)?.model ?? null,
+        save_month: comparisons.find((c) => c.id === r.id)?.save_month ?? null, dealer: dealers.find((x) => x.id === accepted?.dealer_id)?.name ?? null, handover_at: r.status === 'cancelled' ? null : d.handover_at,
       };
     });
     return {

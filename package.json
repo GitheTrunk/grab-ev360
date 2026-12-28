@@ -7,6 +7,7 @@
   },
   "scripts": {
     "dev": "turbo run dev",
+    "dev:phone": "turbo run dev:phone",
     "build": "turbo run build",
     "test": "turbo run test",
     "seed:sql": "pnpm --filter ev360-api run seed:sql",

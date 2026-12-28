@@ -1,5 +1,5 @@
 import { useState, type ReactNode } from 'react';
-import { type EvChoice, api, dateTime, money, type DriverView } from '../api';
+import { type DriverOffer, type EvChoice, api, dateTime, day, money, type DeclineReason, type DriverView } from '../api';
 import { useT } from '../i18n';
 import { Button, Card, cx, Meter, Row, Tag, VehiclePhoto } from '../ui';
 
@@ -10,6 +10,8 @@ export interface ScreenProps {
   setPage: (n: number) => void;
   ev: EvChoice | null;
   pickEv: (id: string) => void;
+  productId: string | null;
+  pickProduct: (id: string) => void;
   go: (step: 'savings' | 'offers' | 'handover') => void;
   act: (fn: () => Promise<DriverView>) => Promise<void>;
 }
@@ -22,7 +24,7 @@ function Screen({ children, actions }: { children: ReactNode; actions?: ReactNod
       <div className="flex-1 space-y-4 px-5 pt-3 pb-6">{children}
         <p className="pt-2 text-center text-[11px] text-mut">{t('Team concept for Grab × DICHI Techpreneur 2.0. Not an official Grab product.')}</p>
       </div>
-      {actions && <div className="sticky bottom-0 space-y-2 border-t border-line bg-white px-5 pt-3 pb-6">{actions}</div>}
+      {actions && <div className="sticky bottom-0 space-y-2 border-t border-line bg-white px-5 pt-3 pb-[max(1.5rem,env(safe-area-inset-bottom))]">{actions}</div>}
     </>
   );
 }
@@ -93,12 +95,51 @@ function EvCard({ e, on, pick }: { e: EvChoice; on: boolean; pick: () => void })
   );
 }
 
+const chip = (on: boolean) => cx('min-h-11 flex-1 rounded-xl border font-semibold', on ? 'border-brand-dark bg-brand-light text-brand-dark' : 'border-line text-mut');
+
+/** Old vehicle, loan and cash: how the price becomes what is left to pay. */
+function Sum({ x, credit }: { x: Pick<DriverOffer, 'price' | 'tradein_value' | 'vehicle_loan' | 'cash_down' | 'balance'>; credit: string }) {
+  const t = useT();
+  return (
+    <>
+      {x.tradein_value > 0 && <Row label={credit} value={`−${money(x.tradein_value)}`} />}
+      {x.vehicle_loan > 0 && <Row label={t('Loan on your old vehicle, paid off')} value={`+${money(x.vehicle_loan)}`} />}
+      {x.cash_down > 0 && <Row label={t('Cash you pay at the start')} value={`−${money(x.cash_down)}`} />}
+      <div className="border-t border-line" />
+      <Row label={t('Remaining balance')} value={<span className="text-xl">{money(x.balance)}</span>} />
+    </>
+  );
+}
+
+/** What is still owed on the vehicle being traded in. */
+function VehicleLoan({ now, busy, save }: { now: number; busy: boolean; save: (n: number) => void }) {
+  const t = useT();
+  const [open, setOpen] = useState(now > 0);
+  const [owed, setOwed] = useState(now > 0 ? String(now) : '');
+  return (
+    <div className="space-y-3 border-t border-line pt-3">
+      <b className="block font-semibold">{t('Do you still owe money on this vehicle?')}</b>
+      <div className="flex gap-2">
+        <button className={chip(!open)} aria-pressed={!open} disabled={busy} onClick={() => { setOpen(false); setOwed(''); if (now > 0) save(0); }}>{t('No')}</button>
+        <button className={chip(open)} aria-pressed={open} onClick={() => setOpen(true)}>{t('Yes')}</button>
+      </div>
+      {open && (
+        <label className="block text-sm">{t('How much is left to pay in total? ($)')}
+          <input type="number" inputMode="numeric" min={0} max={100000} value={owed} onChange={(e) => setOwed(e.target.value)}
+            onBlur={() => { if (Number(owed) !== now) save(Number(owed)); }}
+            className="mt-1 min-h-12 w-full rounded-xl border border-line px-3 text-base outline-none focus:border-brand focus:ring-1 focus:ring-brand" />
+        </label>
+      )}
+      {open && <p className="text-xs text-mut">{t('Your trade-in value pays this off first. Dealers see this amount.')}</p>}
+    </div>
+  );
+}
+
 /** The one question the driver app cannot answer. Asked per month, as people pay loans, and kept per working day. */
 function OtherLoans({ now, busy, save }: { now: number; busy: boolean; save: (perDay: number) => void }) {
   const t = useT();
   const [open, setOpen] = useState(now > 0);
   const [month, setMonth] = useState(now > 0 ? String(Math.round(now * 26)) : '');
-  const chip = (on: boolean) => cx('min-h-11 flex-1 rounded-xl border font-semibold', on ? 'border-brand-dark bg-brand-light text-brand-dark' : 'border-line text-mut');
   return (
     <div className="space-y-3 rounded-2xl border border-line p-4">
       <b className="block font-semibold">{t('Do you repay any other loan?')}</b>
@@ -125,7 +166,7 @@ const NO_PLAN = {
 };
 
 /** What an EV could save. Before asking dealers, it is three short screens: your vehicle, the EV, the plan. */
-export function Savings({ v, busy, act, page, setPage, go, ev, pickEv }: ScreenProps) {
+export function Savings({ v, busy, act, page, setPage, go, ev, pickEv, productId, pickProduct }: ScreenProps) {
   const t = useT();
   const [allTypes, setAllTypes] = useState(false);
 
@@ -152,7 +193,15 @@ export function Savings({ v, busy, act, page, setPage, go, ev, pickEv }: ScreenP
           <Field label={t('Your vehicle')} value={v.driver.old_vehicle} />
           <Field label={t('Year')} value={v.driver.old_year} />
         </div>
-        {tradein !== undefined && <Field label={t('Estimated trade-in value')} value={money(tradein)} />}
+        <div className="space-y-3 rounded-2xl border border-line p-4">
+          <b className="block font-semibold">{t('Do you want to trade in this vehicle?')}</b>
+          <div className="flex gap-2">
+            {[true, false].map((x) => <button key={String(x)} className={chip(v.driver.trade_in === x)} aria-pressed={v.driver.trade_in === x} disabled={busy} onClick={() => v.driver.trade_in !== x && act(() => api.setDetails({ tradeIn: x }))}>{t(x ? 'Yes' : 'No, I keep it')}</button>)}
+          </div>
+          {v.driver.trade_in && tradein !== undefined && <Row label={t('Estimated trade-in value')} value={money(tradein)} />}
+          {v.driver.trade_in && <p className="text-xs text-mut">{t('The dealer confirms the final trade-in value after checking your vehicle.')}</p>}
+          {v.driver.trade_in && <VehicleLoan now={v.driver.vehicle_loan} busy={busy} save={(vehicleLoan) => act(() => api.setDetails({ vehicleLoan }))} />}
+        </div>
         {v.usage && (
           <div className="rounded-2xl border border-line p-4">
             <b className="font-semibold">{t('Your last {n} working days', { n: v.usage.days })}</b>
@@ -163,8 +212,7 @@ export function Savings({ v, busy, act, page, setPage, go, ev, pickEv }: ScreenP
             <p className="text-xs text-mut">{t('Test data for this demo, not real driver records.')}</p>
           </div>
         )}
-        <OtherLoans now={v.driver.other_debt_day} busy={busy} save={(perDay) => act(() => api.setLoans(perDay))} />
-        <p className="text-sm text-mut">{t('The dealer confirms the final trade-in value after checking your vehicle.')}</p>
+        <OtherLoans now={v.driver.other_debt_day} busy={busy} save={(perDay) => act(() => api.setDetails({ perDay }))} />
       </Screen>
     );
   }
@@ -184,10 +232,10 @@ export function Savings({ v, busy, act, page, setPage, go, ev, pickEv }: ScreenP
     );
   }
 
-  const plan = ev?.plan;
+  const plan = ev?.options.find((x) => x.product_id === productId) ?? ev?.plan;
   const why = NO_PLAN[ev?.reason ?? 'no_product'];
   return (
-    <Screen actions={<Button disabled={busy || !plan} onClick={() => ev && act(() => api.requestOffers(ev.id))}>{t('Send to dealers')}</Button>}>
+    <Screen actions={<Button disabled={busy || !plan} onClick={() => ev && plan && act(() => api.requestOffers(ev.id, plan.product_id ?? undefined))}>{t('Send to dealers')}</Button>}>
       <Steps n={3} label={t('Your repayment plan')} />
       <Title>{t('Your repayment plan')}</Title>
       {ev && !plan && (
@@ -195,12 +243,24 @@ export function Savings({ v, busy, act, page, setPage, go, ev, pickEv }: ScreenP
       )}
       {ev && plan && (
         <>
+          {(ev.options.length > 1 || (ev.locked.length > 0 && plan.cash_down > 0)) && (
+            <div className="space-y-2">
+              <b className="block font-semibold">{t('How much can you pay at the start?')}</b>
+              <div className="flex gap-2">
+                {ev.options.map((x) => (
+                  <button key={x.product_id} className={cx(chip(x === plan), 'px-1 py-2')} aria-pressed={x === plan} onClick={() => pickProduct(x.product_id!)}>
+                    <span className="block text-lg leading-6 font-bold">{money(x.cash_down)}</span>
+                    <span className="block text-xs font-medium">{t('{n}% down', { n: x.min_down_pct })}</span>
+                  </button>
+                ))}
+              </div>
+              {ev.locked.map((x) => <p key={x.min_down_pct} className="text-xs text-mut">{t('{n}% down needs earnings of {earn} a month and {months} months of driving.', { n: x.min_down_pct, earn: money(x.min_earn_month), months: x.min_months_driving })}</p>)}
+            </div>
+          )}
+          {plan.needs_approval && <p className="rounded-xl bg-sun-light p-3 text-sm text-sun-dark">{t('This down payment needs approval from our finance partner. The dealer tells you the answer.')}</p>}
           <div className="space-y-2 rounded-2xl border border-line p-4">
             <Row label={ev.model} value={money(plan.price)} />
-            <Row label={t('Estimated trade-in value')} value={`−${money(plan.tradein_value)}`} />
-            {plan.cash_down > 0 && <Row label={t('Cash you pay at the start')} value={`−${money(plan.cash_down)}`} />}
-            <div className="border-t border-line" />
-            <Row label={t('Remaining balance')} value={<span className="text-xl">{money(plan.balance)}</span>} />
+            <Sum x={plan} credit={t('Estimated trade-in value')} />
           </div>
           <div className={cx('rounded-xl border p-4', plan.fits ? 'border-brand-dark bg-brand-light' : 'border-alert bg-[#fde8e2]')}>
             <div className="text-2xl font-bold">{money(plan.monthly, true)}{t('/month')}</div>
@@ -215,28 +275,44 @@ export function Savings({ v, busy, act, page, setPage, go, ev, pickEv }: ScreenP
                 : t('Even over {n} months this is {daily} a day, above your limit of {cap}. You need a price {gap} lower, or a higher trade-in. Dealers can still send you offers.', { n: plan.months, daily: money(plan.daily, true), cap: money(plan.cap, true), gap: money(plan.short_by) })}
           </p>
           <div>
-            <Row label={t('Yearly fee')} value={`${plan.fee_pct}%`} />
-            <Row label={t('Total fee over {n} months', { n: plan.months })} value={money(plan.total_fee)} />
+            <Row label={t('Interest')} value={t('{n}% a month', { n: plan.fee_pct / 12 })} />
+            <Row label={t('Total interest over {n} months', { n: plan.months })} value={money(plan.total_fee)} />
             <Row label={t('Estimated saving')} value={`${money(ev.savings.save_month)}${t('/month')}`} />
             <Row label={t('Payment minus saving')} value={`${money(plan.monthly - ev.savings.save_month, true)}${t('/month')}`} />
           </div>
-          <p className="rounded-xl bg-mint p-3 text-xs text-forest">{t('This is an estimate. The dealer confirms the final trade-in value and price.')}</p>
+          <p className="rounded-xl bg-mint p-3 text-xs text-forest">{t('This is an estimate. The dealer confirms the final price, and a finance partner has to agree to the loan.')}</p>
         </>
       )}
     </Screen>
   );
 }
 
+export const DECLINED: Record<DeclineReason, string> = {
+  stock: 'This EV is not available',
+  condition: 'The old vehicle does not qualify for a trade-in',
+  papers: 'Papers of the old vehicle are missing',
+  loan: 'The repayment plan was not approved',
+  other: 'Another reason',
+};
+
 export function Offers({ v, busy, act, go }: ScreenProps) {
   const t = useT();
+  const [sure, setSure] = useState(false);
   const best = v.offers[0];
   return (
     <Screen actions={v.accepted ? <Button onClick={() => go('handover')}>{t('Continue')}</Button> : undefined}>
       <Title>
-        {best ? t('{dealer} offers {value} for your {vehicle}', { dealer: (v.accepted ?? best).dealer, value: money((v.accepted ?? best).tradein_value), vehicle: v.driver.old_vehicle })
+        {v.all_declined ? t('No dealer can help with this request') : best ? !v.driver.trade_in ? t('{dealer} sent you an offer', { dealer: (v.accepted ?? best).dealer }) : t('{dealer} offers {value} for your {vehicle}', { dealer: (v.accepted ?? best).dealer, value: money((v.accepted ?? best).tradein_value), vehicle: v.driver.old_vehicle })
           : t('Waiting for dealers. Their offers will appear here.')}
       </Title>
-      {!best && <img src="/vehicles/hero.jpg" alt="" className="w-full rounded-2xl" />}
+      {v.declines.map((x) => (
+        <div key={x.dealer} className="rounded-2xl border border-line p-4">
+          <div className="flex items-center justify-between gap-2"><b className="font-semibold">{x.dealer}</b><Tag tone="red">{t('Declined')}</Tag></div>
+          <p className="mt-1">{t(DECLINED[x.reason])}</p>
+          {x.note && <p className="text-sm text-mut">“{x.note}”</p>}
+        </div>
+      ))}
+      {!best && !v.all_declined && <img src="/vehicles/hero.jpg" alt="" className="w-full rounded-2xl" />}
       <div className="rounded-2xl border border-line p-4">
         <b className="font-semibold">{t('Affordability check')}</b>
         <Row label={t('Average daily earnings')} value={money(v.driver.earn_day)} />
@@ -253,16 +329,13 @@ export function Offers({ v, busy, act, go }: ScreenProps) {
             {o.status === 'accepted' ? <Tag>{t('Accepted')}</Tag> : !v.accepted && v.offers.length > 1 && i === 0 && o.affordable ? <Tag tone="sun">{t('Lowest daily cost')}</Tag> : null}
           </div>
           <Row label={t('Price')} value={money(o.price)} />
-          <Row label={t('Your {vehicle} trade-in', { vehicle: v.driver.old_vehicle })} value={`−${money(o.tradein_value)}`} />
-          {o.cash_down > 0 && <Row label={t('Cash you pay at the start')} value={`−${money(o.cash_down)}`} />}
-          <div className="border-t border-line" />
-          <Row label={t('Remaining balance')} value={<span className="text-xl">{money(o.balance)}</span>} />
+          <Sum x={o} credit={t('Your {vehicle} trade-in', { vehicle: v.driver.old_vehicle })} />
           <div className={cx('rounded-xl px-3 py-2', o.affordable ? 'bg-mint' : 'bg-[#fde8e2]')}>
-            <div className="text-xl font-bold">{money(o.daily, true)}{t('/day')} <span className="text-sm font-medium text-mut">{money(o.monthly, true)}{t('/month')}</span></div>
+            <div className="text-xl font-bold">{money(o.monthly, true)}{t('/month')} <span className="text-sm font-medium text-mut">{money(o.daily, true)}{t('/day')}</span></div>
             <div className={cx('text-sm', o.affordable ? 'text-brand-dark' : 'text-alert')}>
               {t(o.affordable ? 'under your {pct}% cap ({cap}/day)' : 'above your {pct}% cap ({cap}/day)', { pct: o.share_pct, cap: money(o.cap, true) })}
             </div>
-            <div className="text-xs text-mut">{t('Working days only, with the {fee}% yearly fee', { fee: o.fee_pct })}</div>
+            <div className="text-xs text-mut">{t('Paid monthly, with {n}% interest a month. The amount a day counts 26 working days.', { n: o.fee_pct / 12 })}</div>
           </div>
           {!v.accepted && !o.affordable && (
             <p className="text-sm text-alert">
@@ -274,7 +347,18 @@ export function Offers({ v, busy, act, go }: ScreenProps) {
           {!v.accepted && o.affordable && <Button disabled={busy} onClick={() => act(() => api.acceptOffer(o.id))}>{t('Accept offer')}</Button>}
         </div>
       ))}
-      {v.offers.length > 0 && !v.accepted && <p className="text-xs text-mut">{t('The dealer confirms the final trade-in value after checking your vehicle.')}</p>}
+      {v.offers.length > 0 && !v.accepted && v.driver.trade_in && <p className="text-xs text-mut">{t('The dealer confirms the final trade-in value after checking your vehicle.')}</p>}
+      {!v.accepted && (v.all_declined
+        ? <Button disabled={busy} onClick={() => act(() => api.cancelRequest())}>{t('Choose another EV')}</Button>
+        : sure
+          ? (
+            <div className="space-y-2 rounded-2xl border border-line p-4">
+              <p>{t('This takes back your request and any offers. You can then ask again.')}</p>
+              <Button variant="danger" disabled={busy} onClick={() => act(() => api.cancelRequest())}>{t('Take back my request')}</Button>
+              <button className="min-h-11 w-full font-semibold text-mut" onClick={() => setSure(false)}>{t('Keep waiting')}</button>
+            </div>
+          )
+          : <button className="min-h-11 w-full font-semibold text-mut underline" onClick={() => setSure(true)}>{t('Change my EV or plan')}</button>)}
     </Screen>
   );
 }
@@ -293,13 +377,14 @@ export function Handover({ v, busy, act }: ScreenProps) {
         : <VehiclePhoto type={v.accepted.type} label={v.accepted.ev_model} />}
       <Card>
         <div className="flex items-center justify-between"><b>{v.accepted.dealer}</b><Tag>{t('Offer accepted')}</Tag></div>
-        <div className="text-sm text-mut">{v.accepted.ev_model} · {money(v.accepted.daily, true)}{t('/day')}</div>
+        <div className="text-sm text-mut">{v.accepted.ev_model} · {money(v.accepted.monthly, true)}{t('/month')}</div>
       </Card>
       {handover_at && !change ? (
         <Card tone="soft" className="space-y-1 text-center">
-          <div className="text-sm text-brand-dark">{t(stage === 'completed' ? 'You have your EV' : handover_ok ? 'Handover confirmed by the dealer' : 'Your proposed handover time')}</div>
+          <div className="text-sm text-brand-dark">{t(handover_ok ? 'Handover confirmed by the dealer' : 'Your proposed handover time')}</div>
           <div className="text-xl font-bold">{dateTime(handover_at)}</div>
-          <div className="text-sm text-mut">{t(stage === 'completed' ? 'Trade-in completed. Drive safely!' : handover_ok ? 'Bring your old vehicle and its papers.' : 'Waiting for the dealer to confirm.')}</div>
+          <div className="text-sm text-mut">{!handover_ok ? t('Waiting for the dealer to confirm.') : v.driver.trade_in ? t('Bring your old vehicle and its papers.') : t('Bring your ID and driving licence.')}
+            {handover_ok && v.accepted.cash_down > 0 && <div>{t('Cash to bring: {amount}', { amount: money(v.accepted.cash_down) })}</div>}</div>
           {stage === 'handover' && !handover_ok && <button className="min-h-11 px-3 text-sm font-semibold text-brand-dark underline" onClick={() => setChange(true)}>{t('Pick another time')}</button>}
         </Card>
       ) : (
@@ -310,6 +395,57 @@ export function Handover({ v, busy, act }: ScreenProps) {
           <Button disabled={!at || busy}>{t('Send to the dealer')}</Button>
         </form>
       )}
+    </Screen>
+  );
+}
+
+/** After the handover: the EV, what is paid, and when the next payments are due. */
+export function MyEv({ v }: ScreenProps) {
+  const t = useT();
+  const r = v.my_ev;
+  const o = v.accepted;
+  if (!r || !o) return null;
+  return (
+    <Screen>
+      <VehiclePhoto type={o.type} label={o.ev_model} />
+      {r.next ? (
+        <div className={cx('rounded-2xl p-5', r.next.late ? 'bg-[#fde8e2]' : 'bg-brand-light')}>
+          <div className={cx('text-sm font-semibold', r.next.late ? 'text-alert' : 'text-brand-dark')}>{t(r.next.late ? 'Payment overdue' : 'Next payment')}</div>
+          <div className="text-3xl font-bold tracking-tight">{money(r.next.amount, true)}</div>
+          <div>{t('due {date}', { date: day(r.next.due) })}</div>
+          {r.late > 1 && <div className="mt-1 text-sm text-alert">{t('{n} payments are overdue. Call your dealer.', { n: r.late })}</div>}
+        </div>
+      ) : (
+        <div className="rounded-2xl bg-brand-light p-5 text-2xl font-bold text-brand-dark">{t('Nothing left to pay')}</div>
+      )}
+      {r.count > 0 && (
+        <div className="space-y-2 rounded-2xl border border-line p-4">
+          <Meter pct={(r.paid / r.total) * 100} />
+          <Row label={t('Paid')} value={`${money(r.paid, true)} (${r.paid_count}/${r.count})`} />
+          <Row label={t('Left to pay')} value={money(r.left, true)} />
+        </div>
+      )}
+      {r.rows.length > 0 && (
+        <div className="rounded-2xl border border-line p-4">
+          <b className="font-semibold">{t('Payment dates')}</b>
+          {r.rows.map((p) => (
+            <div key={p.n} className="flex items-center gap-3 border-b border-line py-2.5 last:border-0">
+              <span className="w-6 text-sm text-mut tabular-nums">{p.n}</span>
+              <span className="flex-1">{day(p.due)}</span>
+              <span className="tabular-nums">{money(p.amount, true)}</span>
+              {p.paid_at ? <Tag>{t('Paid')}</Tag> : p.late ? <Tag tone="red">{t('Overdue')}</Tag> : <Tag tone="grey">{t('To pay')}</Tag>}
+            </div>
+          ))}
+        </div>
+      )}
+      <div className="rounded-2xl border border-line p-4">
+        <b className="font-semibold">{t('Your EV')}</b>
+        <Row label={t('Dealer')} value={o.dealer} />
+        <Row label={t('Price')} value={money(o.price)} />
+        <Row label={t('Collected on')} value={day(r.start)} />
+        <Row label={t('Repayment')} value={t('{n} months', { n: o.months })} />
+      </div>
+      <p className="text-xs text-mut">{t('You pay your dealer. EV360 shows a payment as paid once the dealer records it.')}</p>
     </Screen>
   );
 }

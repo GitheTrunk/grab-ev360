@@ -5,12 +5,13 @@ import { Card, ErrorNote, Tag } from '../ui';
 import { Dealers } from './Dealers';
 import { Products, Stock } from './Products';
 
-const STAGE: Record<Stage, [string, 'grey' | 'sun' | 'blue' | 'green']> = {
+const STAGE: Record<Stage | 'cancelled', [string, 'grey' | 'sun' | 'blue' | 'green']> = {
   new: ['New', 'grey'],
   requested: ['Waiting for a choice', 'sun'],
   accepted: ['Offer accepted', 'blue'],
   handover: ['Handover proposed', 'blue'],
   completed: ['Completed', 'green'],
+  cancelled: ['Taken back', 'grey'],
 };
 
 export default function StaffDashboard() {
@@ -42,10 +43,10 @@ export default function StaffDashboard() {
             {v.requests.map((r) => (
               <tr key={r.id} className="border-t border-line">
                 <td className="py-2 pr-4 font-semibold">{r.driver}</td>
-                <td className="pr-4">{r.type} · {r.year} {r.vehicle}</td>
+                <td className="pr-4">{r.type} · {r.vehicle ?? t('No trade-in')}</td>
                 <td className="pr-4">{r.ev ?? '–'}</td>
                 <td className="pr-4">{r.save_month === null ? '–' : `${money(r.save_month)}${t('/month')}`}</td>
-                <td className="pr-4">{r.offers}</td>
+                <td className="pr-4">{r.offers}{r.declined > 0 && ` · ${t('{n} declined', { n: r.declined })}`}</td>
                 <td className="pr-4">{r.dealer ?? '–'}</td>
                 <td className="pr-4"><Tag tone={STAGE[r.stage][1]}>{t(STAGE[r.stage][0])}</Tag></td>
                 <td className="whitespace-nowrap">{dateTime(r.created_at)}</td>

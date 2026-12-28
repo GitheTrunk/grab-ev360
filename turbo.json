@@ -14,6 +14,11 @@
       "cache": false,
       "persistent": true,
       "passThroughEnv": ["PORT", "WEB_ORIGIN", "SUPABASE_URL", "SUPABASE_SERVICE_ROLE_KEY"]
+    },
+    "dev:phone": {
+      "cache": false,
+      "persistent": true,
+      "passThroughEnv": ["PORT", "WEB_ORIGIN", "SUPABASE_URL", "SUPABASE_SERVICE_ROLE_KEY"]
     }
   }
 }

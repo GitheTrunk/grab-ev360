@@ -6,6 +6,7 @@
     "build": "tsc -p tsconfig.json",
     "start": "node dist/main.js",
     "dev": "tsc -p tsconfig.json && node dist/main.js",
+    "dev:phone": "pnpm run dev",
     "test": "pnpm run build && node --test test/*.test.mjs",
     "seed:sql": "tsc -p tsconfig.json && node scripts/test-data-sql.mjs"
   },

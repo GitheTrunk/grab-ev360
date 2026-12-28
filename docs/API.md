@@ -15,13 +15,16 @@ Driver routes need `Authorization: Bearer <token>` from `POST /session`; without
 | `POST /host/drivers/:id/authorize` | `{ scopes }`, all of `profile`, `vehicle`, `trips`, `earnings` | `{ code }`, valid for one minute |
 | `POST /session` | `{ code }` | `{ token }`, valid for 8 hours |
 | `GET /driver` | | DriverView |
-| `POST /driver/loans` | `{ perDay }`, loans paid outside the driver app. Only before asking dealers | DriverView |
-| `POST /driver/request` | `{ evId }` | DriverView |
+| `POST /driver/details` | Any of `{ tradeIn, vehicleLoan, perDay }`: trade in or not, what is still owed on the old vehicle in total, and loans paid outside the driver app. Only before asking dealers | DriverView |
+| `POST /driver/request` | `{ evId, productId? }`, `productId` from that EV's `options` | DriverView |
+| `POST /driver/request/cancel` | | DriverView. Takes back the open request and its offers, so the driver can choose again. Only before accepting |
 | `POST /driver/offers/:offerId/accept` | | DriverView |
 | `POST /driver/handover` | `{ at }` | DriverView |
 | `POST /session/sign-in` | `{ role: "dealer" \| "staff", code?, password }` | `{ token }`, valid for 8 hours. 401 when wrong, 429 after 5 wrong tries in a minute |
 | `GET /dealer` | | DealerView |
 | `POST /dealer/offers` | `{ requestId, price, tradeinValue, months }` | DealerView. A second offer replaces the first. `months` must be one of the request's `terms` |
+| `POST /dealer/requests/:requestId/decline` | `{ reason, note? }`, reason `stock`, `condition`, `papers`, `loan` or `other` (then the note is needed) | DealerView. Final for this request, and takes back an offer already sent |
+| `POST /dealer/requests/:requestId/payments` | `{ n }`, the next payment's number | DealerView. Records that the dealer received it; no money moves |
 | `POST /dealer/requests/:requestId/confirm` | `{ at }`, the time the dealer saw | DealerView |
 | `POST /dealer/requests/:requestId/complete` | | DealerView. Takes one EV out of stock |
 | `GET /staff` | | StaffView |
@@ -38,6 +41,9 @@ In DriverView:
 - `evs` lists the EVs in stock: the driver's own vehicle type first, then those that cover the usual day (`covers_day`), then the lowest price. Each has `savings` and a `plan`.
 - `savings` uses the driver's daily records (`driver_days`) and the current `energy_prices` when there are records, and the typical costs for the vehicle type when there are none. `usage` summarises the records, or is `null`.
 - `plan` is an estimate. It is `null` when no product is open to the driver; `reason` is then `no_product`, `earnings` or `months_driving`, and `need` is the amount or number of months required. When a plan exists but nothing fits, `fits` is false and `short_by` says how much lower the price must be.
+- `options` holds one plan per down payment the driver may choose, largest first. `locked` lists the down payments they do not qualify for yet, with what each asks. `needs_approval` means a finance partner has to agree.
+- `declines` lists the dealers who said no, with the reason. `all_declined` is true when nobody is left to answer.
+- `my_ev` holds the repayments once the EV is handed over: what is paid and left, the next payment, and the payments around it.
 - `ev` is the EV the driver asked for, with the comparison they saw at that moment, or `null` before asking.
 - Each offer has `months_needed`, the shortest term of the request that keeps it within the limit, or `null`.
 
@@ -70,14 +76,16 @@ new ──> requested ──> accepted ──> handover proposed ──> handove
 ```
 
 - The driver may propose another time until the dealer confirms (`handover_ok`). The dealer can complete only a confirmed handover (`stage: "completed"`).
-- Not built yet (A4): the dealer suggesting another time, cancelling, and withdrawing an offer.
+- Not built yet (A4): the dealer suggesting another time, and cancelling after an offer is accepted. Before that the driver can take the request back, and a dealer can decline, which withdraws their offer.
 - Cancelling will be possible at every step before `completed` and will need a reason. The driver then starts again at `new`.
 - Only `completed` counts as a switch to an EV.
 
 ## Rules the API enforces
 
-- Down payment: the trade-in value counts towards the product's smallest down payment. If it is less, the driver pays the rest in cash (`cash_down`).
-- Monthly payment: equal amounts over the term, with the product's yearly fee on what is still owed. Daily payment = monthly payment ÷ 26 working days.
+- A trade-in is optional. Its value first pays off the loan on the old vehicle; the rest is the credit. When the loan is larger, the driver pays the difference in cash.
+- Down payment: the credit counts towards the product's smallest down payment (0%, 10% or 20%). If it is less, the driver pays the rest in cash (`cash_down`).
+- Monthly payment: equal amounts over 12, 24 or 36 months, with interest on what is still owed. `fee_pct` is yearly: 18 is 1.5% a month, the most a microfinance lender may charge in Cambodia. The first payment is due one month after the handover. Daily payment = monthly payment ÷ 26 working days.
+- `debt_day` may include the loan on the old vehicle. It still counts, although the trade-in pays that loan off, so the limit is on the careful side.
 - Safe limit = the product's share of daily earnings (at most 30%) − existing daily loan payments, both those taken from earnings and those paid elsewhere, never below 0. An offer above it cannot be accepted. The fuel saving is not counted as income.
 - The plan shown is the shortest term that fits across all products open to the driver, then the cheapest.
 - The terms are copied into the request when it is sent, so a later change by staff does not alter a running trade-in.

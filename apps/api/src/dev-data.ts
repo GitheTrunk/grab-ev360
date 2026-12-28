@@ -45,7 +45,7 @@ function synthetic(count: number, seed = 2026) {
     drivers.push({
       id: `drv_test_${n}`, name: NAMES[n - 1], type, old_vehicle: p.vehicles[Math.floor(rand() * p.vehicles.length)], old_year: 2012 + Math.floor(rand() * 10),
       earn_day: Math.round(days.reduce((s, x) => s + x.earnings, 0) / days.length), debt_day: Math.floor(rand() * 7), other_debt_day: 0,
-      months_driving: 4 + ((n * 7) % 40), stage: 'new', offer_id: null, handover_at: null, handover_ok: false,
+      months_driving: 4 + ((n * 7) % 40), stage: 'new', offer_id: null, handover_at: null, handover_ok: false, trade_in: true, vehicle_loan: 0, completed_at: null,
     });
   }
   return { drivers, driver_days };
@@ -66,8 +66,8 @@ export const devData = (): Db => {
     { id: 'dlr_test_c', name: 'Test Dealer C', area: 'Daun Penh', types: ['4W'] },
   ],
   drivers: [
-    { id: 'drv_test_1', name: NAMES[0], type: '3W', old_vehicle: 'TVS King', old_year: 2019, earn_day: 38, debt_day: 5, other_debt_day: 0, months_driving: 24, stage: 'new', offer_id: null, handover_at: null, handover_ok: false },
-    { id: 'drv_test_2', name: NAMES[1], type: '4W', old_vehicle: 'Toyota Prius', old_year: 2012, earn_day: 64, debt_day: 0, other_debt_day: 0, months_driving: 18, stage: 'new', offer_id: null, handover_at: null, handover_ok: false },
+    { id: 'drv_test_1', name: NAMES[0], type: '3W', old_vehicle: 'TVS King', old_year: 2019, earn_day: 38, debt_day: 5, other_debt_day: 0, months_driving: 24, stage: 'new', offer_id: null, handover_at: null, handover_ok: false, trade_in: true, vehicle_loan: 0, completed_at: null },
+    { id: 'drv_test_2', name: NAMES[1], type: '4W', old_vehicle: 'Toyota Prius', old_year: 2012, earn_day: 64, debt_day: 0, other_debt_day: 0, months_driving: 18, stage: 'new', offer_id: null, handover_at: null, handover_ok: false, trade_in: true, vehicle_loan: 0, completed_at: null },
     ...made.drivers,
   ],
   driver_days: made.driver_days,
@@ -83,11 +83,15 @@ export const devData = (): Db => {
   ],
   energy_prices: [{ id: 'current', fuel_litre: FUEL_PER_LITRE, kwh: PRICE_PER_KWH, updated_at: '2026-12-27T00:00:00.000Z' }],
   products: [
-    { id: 'prd_test_standard', name: 'Test Standard plan', types: ['2W', '3W', '4W'], terms: [12, 24, 36, 48], min_down_pct: 20, fee_pct: 18, min_earn_month: 200, min_months_driving: 6, share_pct: 30, active: true, created_at: '2026-12-27T00:00:00.000Z' },
-    { id: 'prd_test_low_fee', name: 'Test Low-fee plan', types: ['3W'], terms: [12, 24, 36], min_down_pct: 20, fee_pct: 9, min_earn_month: 600, min_months_driving: 12, share_pct: 30, active: false, created_at: '2026-12-27T00:01:00.000Z' },
+    // 1.5% a month over 12, 24 or 36 months. Who may pay less than 20% at the start is a placeholder until a finance partner agrees.
+    { id: 'prd_test_standard', name: 'Test 20% down', types: ['2W', '3W', '4W'], terms: [12, 24, 36], min_down_pct: 20, fee_pct: 18, min_earn_month: 200, min_months_driving: 6, share_pct: 30, needs_approval: false, active: true, created_at: '2026-12-27T00:00:00.000Z' },
+    { id: 'prd_test_down10', name: 'Test 10% down', types: ['2W', '3W', '4W'], terms: [12, 24, 36], min_down_pct: 10, fee_pct: 18, min_earn_month: 600, min_months_driving: 12, share_pct: 30, needs_approval: true, active: true, created_at: '2026-12-27T00:01:00.000Z' },
+    { id: 'prd_test_down0', name: 'Test 0% down', types: ['2W', '3W', '4W'], terms: [12, 24, 36], min_down_pct: 0, fee_pct: 18, min_earn_month: 800, min_months_driving: 24, share_pct: 30, needs_approval: true, active: true, created_at: '2026-12-27T00:02:00.000Z' },
   ],
   comparisons: [],
   dealer_access: [],
+  declines: [],
+  payments: [],
   requests: [],
   offers: [],
   events: [],

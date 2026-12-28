@@ -45,6 +45,7 @@ export interface RepaymentProduct {
   min_earn_month: number;
   min_months_driving: number;
   share_pct: number; // most of the daily earnings that may go to loans, never above 30
+  needs_approval: boolean; // a finance partner has to agree first
   active: boolean;
   created_at: string;
 }
@@ -81,6 +82,9 @@ export interface Driver {
   offer_id: string | null;
   handover_at: string | null; // ISO time the driver proposed
   handover_ok: boolean; // the dealer agreed to that time
+  trade_in: boolean; // false: the driver keeps the old vehicle
+  vehicle_loan: number; // still owed on the old vehicle, in total. The trade-in value pays it off first.
+  completed_at: string | null; // when the driver got the EV: the repayments count from this day
 }
 
 /** One working day of a driver: what a ride platform would know. The fuel cost is worked out from the distance. */
@@ -100,6 +104,8 @@ export interface Terms {
   fee_pct: number;
   min_down_pct: number;
   share_pct: number;
+  vehicle_loan: number;
+  needs_approval: boolean;
 }
 
 /** A driver asking dealers to value the old vehicle and send an EV offer. */
@@ -111,12 +117,14 @@ export interface OfferRequest extends Terms {
   type: VType; // of the EV they want, which may differ from the old vehicle
   ev_id: string | null; // null only on requests from before drivers could choose
   terms: number[];
-  status: 'open' | 'closed';
+  trade_in: boolean;
+  status: 'open' | 'closed' | 'cancelled';
   created_at: string;
 }
 
 export interface Offer extends Terms {
   id: string;
+  request_id: string;
   driver_id: string;
   dealer_id: string;
   type: VType;
@@ -143,6 +151,27 @@ export interface Comparison {
   save_month: number;
 }
 
+export type DeclineReason = 'stock' | 'condition' | 'papers' | 'loan' | 'other';
+
+/** A dealer who will not make an offer, and why. */
+export interface Decline {
+  id: string; // request and dealer, so a dealer declines once
+  request_id: string;
+  dealer_id: string;
+  reason: DeclineReason;
+  note: string;
+  created_at: string;
+}
+
+/** One repayment the dealer received. EV360 records it: it does not move money. */
+export interface Payment {
+  id: string; // offer and number, so a payment counts once
+  offer_id: string;
+  n: number; // 1 is the first
+  amount: number;
+  created_at: string;
+}
+
 export interface EventRow {
   id: string;
   created_at: string;
@@ -163,6 +192,8 @@ export interface Db {
   products: RepaymentProduct[];
   comparisons: Comparison[];
   dealer_access: DealerAccess[];
+  declines: Decline[];
+  payments: Payment[];
 }
 
 export type Table = keyof Db;
