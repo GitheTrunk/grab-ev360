@@ -36,7 +36,7 @@ export const LOCAL_PASSWORD = 'demo';
 
 /** The staff password, from the settings. Without one, nobody can sign in as staff on a server. */
 export function staffPassword() {
-  const set = process.env.STAFF_PASSWORD;
+  const set = process.env.STAFF_PASSWORD?.trim(); // a space or line end pasted along with it is easy to miss
   if (production()) return set && set.length >= 12 ? set : null;
   return set || LOCAL_PASSWORD;
 }

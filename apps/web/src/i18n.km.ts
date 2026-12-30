@@ -196,7 +196,7 @@ export const KM: Record<string, string> = {
   'New password': 'ពាក្យសម្ងាត់ថ្មី',
   'Change access': 'កែសិទ្ធិចូល',
   'Copied': 'បានចម្លង',
-  'Copy': 'ចម្លង',
+  'Copy password': 'ចម្លងពាក្យសម្ងាត់',
   'Shown only now. Pass it on before you leave this page.': 'បង្ហាញតែពេលនេះប៉ុណ្ណោះ។ សូមផ្ញើទៅអ្នកលក់ មុនពេលចាកចេញពីទំព័រនេះ។',
   '{n}% interest a month': 'ការប្រាក់ {n}% ក្នុងមួយខែ',
   'Why not?': 'ហេតុអ្វី?',
