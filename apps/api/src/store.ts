@@ -173,7 +173,7 @@ export class MemoryStore implements Store {
 }
 
 const PAGE = 1000; // Supabase returns at most this many rows at a time.
-const SCHEMA_VERSION = 6; // Goes up with a migration the API cannot work without.
+const SCHEMA_VERSION = 7; // Goes up with a migration the API cannot work without.
 
 /** The real database: supabase/migrations/. Uses the secret key, so only the API may use it. */
 export class SupabaseStore implements Store {

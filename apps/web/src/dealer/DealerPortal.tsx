@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { api, dateTime, day, money, previewCost, type DealerRequest, type DealerView, type DeclineReason } from '../api';
+import { api, dateTime, day, money, previewCost, type DealerRequest, type DealerTrial, type DealerView, type DeclineReason } from '../api';
 import { DECLINED } from '../driver/screens';
 import { useAction, useLive } from '../hooks';
 import { useT } from '../i18n';
@@ -186,6 +186,34 @@ function Visits({ requests }: { requests: DealerRequest[] }) {
   );
 }
 
+/** A driver who wants to try an EV. No name: at the handover the driver shows the same code. */
+function TrialCard({ x, onDone }: { x: DealerTrial; onDone: (v: DealerView) => void }) {
+  const t = useT();
+  const act = useAction();
+  const run = async (step: 'confirm' | 'finish' | 'cancel') => { const next = await act.run(() => api.moveTrial(x.id, step)); if (next) onDone(next); };
+  return (
+    <Card className="space-y-3">
+      <div className="flex flex-wrap items-center gap-3">
+        <VehiclePhoto type={x.type} className="h-16 w-24 shrink-0" />
+        <div className="min-w-0 flex-1 basis-40">
+          <b>{x.model}</b>
+          <div className="text-sm">{t('From {from} to {to}', { from: day(x.start_day), to: day(x.end_day) })}</div>
+          {x.code && <div className="text-sm">{t('Driver’s code: {code}', { code: x.code })}</div>}
+        </div>
+        {x.status === 'requested' ? <Tag tone="sun">{t('New')}</Tag> : x.status === 'confirmed' ? <Tag>{t('Confirmed')}</Tag> : x.status === 'finished' ? <Tag tone="grey">{t('Finished')}</Tag> : <Tag tone="grey">{t('Cancelled')}</Tag>}
+      </div>
+      <ErrorNote error={act.error && t(act.error)} />
+      {x.status === 'requested' && <Button disabled={act.busy} onClick={() => run('confirm')}>{t('Lend this EV')}</Button>}
+      {x.status === 'confirmed' && (
+        <div className="flex gap-2">
+          {x.started && <Button disabled={act.busy} onClick={() => run('finish')}>{t('EV is back')}</Button>}
+          <Button variant="white" className="border border-line" disabled={act.busy} onClick={() => run('cancel')}>{t('Cancel trial')}</Button>
+        </div>
+      )}
+    </Card>
+  );
+}
+
 export default function DealerPortal() {
   const t = useT();
   const live = useLive(() => api.dealer());
@@ -199,6 +227,8 @@ export default function DealerPortal() {
       </div>
       <ErrorNote error={live.error && t(live.error)} />
       <Visits requests={v.requests} />
+      {v.trials.length > 0 && <h2 className="font-bold">{t('Free trials')}</h2>}
+      {v.trials.map((x) => <TrialCard key={x.id} x={x} onDone={live.setData} />)}
       <h2 className="font-bold">{t('Requests from drivers')}</h2>
       {v.requests.length === 0 && <Card className="text-mut">{t('No requests yet.')}</Card>}
       {v.requests.map((r) => <RequestCard key={r.id} r={r} onDone={live.setData} />)}

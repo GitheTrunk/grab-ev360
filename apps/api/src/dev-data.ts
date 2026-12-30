@@ -93,6 +93,7 @@ export const devData = (): Db => {
   declines: [],
   payments: [],
   checks: [],
+  trials: [],
   requests: [],
   offers: [],
   events: [],

@@ -190,6 +190,22 @@ export interface Payment {
   created_at: string;
 }
 
+/** requested: any dealer who sells this type may take it. confirmed: one dealer did. */
+export type TrialStatus = 'requested' | 'confirmed' | 'finished' | 'cancelled';
+
+/** A driver trying an EV for free before deciding. */
+export interface Trial {
+  id: string; // driver and number, so a double tap cannot book twice
+  driver_id: string;
+  ev_id: string;
+  start_day: string; // YYYY-MM-DD in Cambodia
+  status: TrialStatus;
+  dealer_id: string | null;
+  code: string; // the driver shows it when collecting, so the dealer needs no name
+  cancelled_by: 'driver' | 'dealer' | null;
+  created_at: string;
+}
+
 export interface EventRow {
   id: string;
   created_at: string;
@@ -213,6 +229,7 @@ export interface Db {
   declines: Decline[];
   payments: Payment[];
   checks: Check[];
+  trials: Trial[];
 }
 
 export type Table = keyof Db;

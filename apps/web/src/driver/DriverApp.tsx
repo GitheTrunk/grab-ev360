@@ -6,6 +6,7 @@ import { useAction, useLive } from '../hooks';
 import { useLang, useT } from '../i18n';
 import { cx, ErrorNote } from '../ui';
 import { VehicleCheck } from './VehicleCheck';
+import { Assistant } from './Assistant';
 import { Handover, MyEv, Offers, Savings, type ScreenProps } from './screens';
 
 const STEPS = [
@@ -34,11 +35,13 @@ function Opened() {
   const [page, setPage] = useState(1);
   const [evId, setEvId] = useState<string | null>(null);
   const [productId, setProductId] = useState<string | null>(null);
+  const [asking, setAsking] = useState(false);
+  const [ended, setEnded] = useState(false);
   const { lang, setLang } = useLang();
   const v = live.data;
 
   // A session ends after some hours. Forget it, so the driver app asks again instead of sending the driver back here.
-  const lost = live.lost || action.lost;
+  const lost = live.lost || action.lost || ended;
   useEffect(() => {
     if (!lost) return;
     const to = leave();
@@ -80,20 +83,22 @@ function Opened() {
 
   return (
     <div className="mx-auto flex min-h-dvh max-w-[430px] flex-col bg-white slide">
-      <header className="sticky top-0 z-10 flex min-h-14 items-center gap-1 bg-white pr-4 pl-2">
+      <header className="sticky top-0 z-10 flex min-h-14 items-center gap-1 bg-white py-1.5 pr-4 pl-2">
         {back
           ? <button aria-label={t('Back')} onClick={back} className="size-10 text-2xl">←</button>
           : <img src="/favicon.svg" alt="Grab EV360" className="mx-1.5 size-7" />}
-        <b className="min-w-0 flex-1 text-[17px] leading-6 font-semibold tracking-tight">{t(title)}</b>
+        <b className="min-w-0 flex-1 text-[15px] leading-6 font-semibold tracking-tight">{t(title)}</b>
         <div className="flex rounded-full bg-paper p-0.5 text-xs font-semibold" role="group" aria-label="Language / ភាសា">
           {([['en', 'EN'], ['km', 'ខ្មែរ']] as const).map(([code, label]) => (
-            <button key={code} onClick={() => setLang(code)} aria-pressed={lang === code} className={cx('h-9 rounded-full px-3', lang === code ? 'bg-white text-forest' : 'text-mut')}>{label}</button>
+            <button key={code} onClick={() => setLang(code)} aria-pressed={lang === code} className={cx('h-9 rounded-full px-2', lang === code ? 'bg-white text-forest' : 'text-mut')}>{label}</button>
           ))}
         </div>
-        <button aria-label={t('Close EV360')} onClick={() => go(leave())} className="-mr-2 grid size-10 place-items-center text-xl text-mut">✕</button>
+        <button aria-label={t('EV Assistant')} onClick={() => setAsking(true)} className="ml-1 grid size-10 shrink-0 place-items-center rounded-full bg-brand-light text-lg font-bold text-brand-dark">?</button>
+        <button aria-label={t('Close EV360')} onClick={() => go(leave())} className="-mr-3 grid size-10 shrink-0 place-items-center text-xl text-mut">✕</button>
       </header>
       {(action.error ?? live.error) && <div className="px-5 pt-2"><ErrorNote error={t((action.error ?? live.error)!)} /></div>}
       <current.Screen {...props} />
+      {asking && <Assistant onClose={() => setAsking(false)} onLost={() => setEnded(true)} />}
     </div>
   );
 }
