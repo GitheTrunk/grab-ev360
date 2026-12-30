@@ -43,7 +43,7 @@ A1 and A2 hold up the most other work, so give them an owner first. If time runs
 | **B2** | Sign-in with phone number and code | A2 | Works with Supabase test numbers. Signing out works | | open |
 | **B3** | Handover states: proposed, confirmed, another time suggested, completed, cancelled | A4 or API.md | The driver always sees what happens next and who must act | | part done: proposed, confirmed, completed |
 | **B4** | A contact number for help on every driver page | Owner gives the number | Tapping it starts a call | | open |
-| **B5** | Khmer review by a native speaker, including error messages and dates, which still appear in English | | A native speaker has read every page in Khmer | | open |
+| **B5** | Khmer review by a native speaker, including dates (`dates.ts`). Error messages from the API still appear in English | | A native speaker has read every page in Khmer | | open |
 
 ## C. Dealer and staff pages: `apps/web/src/dealer`, `apps/web/src/staff`
 

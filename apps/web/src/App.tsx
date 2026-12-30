@@ -31,7 +31,8 @@ export default function App() {
             <Route path="/app" element={<HostApp />} />
             <Route path="/driver" element={<DriverApp />} />
             <Route path="/dealer" element={<SignedIn role="dealer"><DealerPortal /></SignedIn>} />
-            <Route path="/staff" element={<SignedIn role="staff"><StaffDashboard /></SignedIn>} />
+            <Route path="/admin" element={<SignedIn role="staff"><StaffDashboard /></SignedIn>} />
+            <Route path="/staff" element={<Navigate to="/admin" replace />} /> {/* the old address */}
             <Route path="*" element={<Navigate to="/app" replace />} />
           </Routes>
         </ErrorBoundary>
