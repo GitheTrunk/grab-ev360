@@ -29,11 +29,11 @@ The API runs on http://localhost:3000. Open the web app:
 |---|---|
 | Driver app (stand-in), opens EV360 | http://localhost:5173/app |
 | Dealer | http://localhost:5173/dealer |
-| Staff | http://localhost:5173/staff |
+| EV360 admin (called `staff` in the code, the API and `STAFF_PASSWORD`) | http://localhost:5173/admin |
 
-EV360 is a mini app: the driver opens it from the driver app and never signs in ([docs/DRIVER_APP.md](docs/DRIVER_APP.md)). To be another driver, choose one in Account or open `/app?as=drv_test_4`. Dealers and staff sign in. On your own computer the password is `demo`, and the dealer codes are `dlr_test_a`, `dlr_test_b` and `dlr_test_c`. The people, prices and daily driving records are invented test data (`apps/api/src/dev-data.ts`): `drv_test_3` to `drv_test_32` each have 26 generated working days, and their estimates are worked out from those. Without database settings it lives in memory, so restarting the API resets it.
+EV360 is a mini app: the driver opens it from the driver app and never signs in ([docs/DRIVER_APP.md](docs/DRIVER_APP.md)). To be another driver, choose one in Account or open `/app?as=drv_test_4`. Dealers and the EV360 admin sign in. On your own computer the password is `demo`, and the dealer codes are `dlr_test_a`, `dlr_test_b` and `dlr_test_c`. The people, prices and daily driving records are invented test data (`apps/api/src/dev-data.ts`): `drv_test_3` to `drv_test_32` each have 26 generated working days, and their estimates are worked out from those. Without database settings it lives in memory, so restarting the API resets it.
 
-**Try the journey:** choose an EV and ask for offers as the driver, send an offer as the dealer, accept it as the driver and propose a handover time, then confirm and complete it as the dealer. The driver then sees the payment dates in My EV, and the dealer records each payment. On the staff page, change a repayment product and watch the plan of a driver who has not asked yet change by itself.
+**Try the journey:** choose an EV and ask for offers as the driver, send an offer as the dealer, accept it as the driver and propose a handover time, then confirm and complete it as the dealer. The driver then sees the payment dates in My EV, and the dealer records each payment. On the admin page, change a repayment product and watch the plan of a driver who has not asked yet change by itself.
 
 API changes need a restart of `pnpm dev`. Web changes show right away.
 
@@ -80,7 +80,7 @@ pnpm test
 
 ```
 apps/api    NestJS API: rules, data, permissions
-apps/web    React + Vite + Tailwind: driver, dealer and staff pages
+apps/web    React + Vite + Tailwind: driver, dealer and admin pages
 supabase    Database tables (migrations) and test people
 docs        Tasks, API agreement, design
 ```
@@ -92,15 +92,15 @@ pnpm installs everything together, and Turborepo runs both apps and skips work t
 | Works today | Not built yet |
 |---|---|
 | Choosing an EV, savings from the driver's records | Real driver app connection |
-| Sign-in for dealers and staff | One account per staff member |
+| Sign-in for dealers and the EV360 admin | One account per admin |
 | Asking for offers | Drivers entering their own details |
 | Dealers sending and changing offers | Cancelling, withdrawing an offer |
 | Repayment products, 30% safe limit, accepting one offer | Dealer suggesting another handover time |
-| Handover: propose, confirm, complete, stock goes down | Staff inviting dealers and editing costs |
-| Staff overview, products, EV prices and stock | Trial booking, EV Assistant |
+| Handover: propose, confirm, complete, stock goes down | Admin inviting dealers and editing costs |
+| Admin overview, products, EV prices and stock | Trial booking, EV Assistant |
 | Real database | |
 
-**Do not put real people's data in it yet:** the driver app is still a stand-in where anyone can be any test driver, and staff share one password. The API refuses to start in production without its database settings.
+**Do not put real people's data in it yet:** the driver app is still a stand-in where anyone can be any test driver, and all admins share one password. The API refuses to start in production without its database settings.
 
 ## Working together
 

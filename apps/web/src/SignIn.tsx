@@ -25,8 +25,8 @@ function SignIn({ role }: { role: WorkRole }) {
     >
       <img src="/favicon.svg" alt="" className="size-12" />
       <div>
-        <h1 className="text-2xl font-bold tracking-tight">{t(dealer ? 'Dealer sign-in' : 'Staff sign-in')}</h1>
-        <p className="mt-1 text-mut">{t(dealer ? 'Use the code and password EV360 staff gave you.' : 'Use the staff password of your team.')}</p>
+        <h1 className="text-2xl font-bold tracking-tight">{t(dealer ? 'Dealer sign-in' : 'EV360 admin sign-in')}</h1>
+        <p className="mt-1 text-mut">{t(dealer ? 'Use the code and password the EV360 admin gave you.' : 'Use the admin password of your team.')}</p>
       </div>
       {dealer && (
         <label className="block text-sm font-medium">{t('Dealer code')}

@@ -27,7 +27,7 @@ export default function StaffDashboard() {
   ];
   return (
     <div className="space-y-4">
-      <h1 className="text-xl font-bold">{t('Staff')}</h1>
+      <h1 className="text-xl font-bold">{t('EV360 admin')}</h1>
       <ErrorNote error={live.error && t(live.error)} />
       <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
         {totals.map(([label, n]) => <Card key={label}><div className="text-3xl font-bold">{n}</div><div className="text-sm text-mut">{t(label)}</div></Card>)}

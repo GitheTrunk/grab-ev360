@@ -24,7 +24,7 @@ Run from the main folder. Use pnpm, never npm or yarn.
 | Test people and prices, never for real users | `apps/api/src/dev-data.ts`, then `pnpm seed:sql` to update `supabase/test-data.sql` |
 | API tests | `apps/api/test/` |
 | API client and response shapes | `apps/web/src/api.ts` |
-| Pages | `apps/web/src/driver/`, `dealer/`, `staff/` |
+| Pages | `apps/web/src/driver/`, `dealer/`, `staff/` (shown to people as "EV360 admin", at `/admin`) |
 | Stand-in driver app, and how it opens EV360 | `apps/web/src/host/`, `apps/api/src/session.ts`, `docs/DRIVER_APP.md` |
 | Shared buttons, cards, tags | `apps/web/src/ui.tsx` |
 | Khmer texts | `apps/web/src/i18n.km.ts` |
