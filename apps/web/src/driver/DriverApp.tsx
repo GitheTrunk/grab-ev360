@@ -6,7 +6,7 @@ import { useAction, useLive } from '../hooks';
 import { useLang, useT } from '../i18n';
 import { cx, ErrorNote } from '../ui';
 import { VehicleCheck } from './VehicleCheck';
-import { Assistant } from './Assistant';
+import { HelpCenter } from './HelpCenter';
 import { Handover, MyEv, Offers, Savings, type ScreenProps } from './screens';
 
 const STEPS = [
@@ -35,7 +35,7 @@ function Opened() {
   const [page, setPage] = useState(1);
   const [evId, setEvId] = useState<string | null>(null);
   const [productId, setProductId] = useState<string | null>(null);
-  const [asking, setAsking] = useState(false);
+  const [helping, setHelping] = useState(false);
   const [ended, setEnded] = useState(false);
   const { lang, setLang } = useLang();
   const v = live.data;
@@ -93,12 +93,12 @@ function Opened() {
             <button key={code} onClick={() => setLang(code)} aria-pressed={lang === code} className={cx('h-9 rounded-full px-2', lang === code ? 'bg-white text-forest' : 'text-mut')}>{label}</button>
           ))}
         </div>
-        <button aria-label={t('EV Assistant')} onClick={() => setAsking(true)} className="ml-1 grid size-10 shrink-0 place-items-center rounded-full bg-brand-light text-lg font-bold text-brand-dark">?</button>
+        <button aria-label={t('Help Center')} onClick={() => setHelping(true)} className="ml-1 grid size-10 shrink-0 place-items-center rounded-full bg-brand-light text-lg font-bold text-brand-dark">?</button>
         <button aria-label={t('Close EV360')} onClick={() => go(leave())} className="-mr-3 grid size-10 shrink-0 place-items-center text-xl text-mut">✕</button>
       </header>
       {(action.error ?? live.error) && <div className="px-5 pt-2"><ErrorNote error={t((action.error ?? live.error)!)} /></div>}
       <current.Screen {...props} />
-      {asking && <Assistant onClose={() => setAsking(false)} onLost={() => setEnded(true)} />}
+      {helping && <HelpCenter onClose={() => setHelping(false)} onLost={() => setEnded(true)} />}
     </div>
   );
 }

@@ -106,6 +106,11 @@ export class DriverController {
     return this.svc.cancelTrial(driverFrom(auth));
   }
 
+  @Get('help')
+  help(@Headers('authorization') auth: string) {
+    return this.svc.help(driverFrom(auth));
+  }
+
   /** A question for the EV Assistant. Nothing the driver types is stored. */
   @Post('ask')
   @HttpCode(200)

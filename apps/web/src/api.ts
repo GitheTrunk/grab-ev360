@@ -45,7 +45,13 @@ export type TrialStatus = 'requested' | 'confirmed' | 'finished' | 'cancelled';
 interface TrialBase { id: string; model: string; type: VType; start_day: string; end_day: string; status: TrialStatus; code: string | null }
 export interface DriverTrial extends TrialBase { ev_id: string; dealer: string | null; area: string | null }
 export interface DealerTrial extends TrialBase { started: boolean }
-export interface Answer { answer: string; topic: string | null; known: boolean; ai: boolean; suggestions: string[] }
+export interface Answer { answer: string; topic: string | null; known: boolean; ai: boolean; app: boolean; sources: Source[]; guide: string | null; suggestions: string[] }
+export interface Source { name: string; date: string; url: string }
+interface GuideText { title: string; short: string; points: string[] }
+export interface Help {
+  guides: { id: string; checked: string; urgent: boolean; sources: Source[]; en: GuideText; km: GuideText }[];
+  faqs: { id: string; q: { en: string; km: string }; a: { en: string; km: string } }[];
+}
 export interface DriverView {
   trial: DriverTrial | null; tried: string[];
   driver: Driver; usage: { days: number; trips_day: number; km_day: number } | null;
@@ -128,6 +134,7 @@ export const api = {
   cancelRequest: () => call<DriverView>('/driver/request/cancel', asDriver({})),
   bookTrial: (evId: string, day: string) => call<DriverView>('/driver/trial', asDriver({ evId, day })),
   cancelTrial: () => call<DriverView>('/driver/trial/cancel', asDriver({})),
+  help: () => call<Help>('/driver/help', asDriver()),
   ask: (question: string, lang: 'en' | 'km') => call<Answer>('/driver/ask', asDriver({ question, lang })),
   acceptOffer: (offerId: string) => call<DriverView>(`/driver/offers/${offerId}/accept`, asDriver({})),
   bookCheck: (at: string) => call<DriverView>('/driver/check', asDriver({ at })),
