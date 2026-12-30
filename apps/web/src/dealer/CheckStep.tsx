@@ -77,7 +77,7 @@ function ResultForm({ r, onDone, onClose }: { r: DealerRequest; onDone: (v: Deal
 }
 
 /** The main step fills the row, with Cancel beside it. */
-export const VisitActions = ({ children }: { children: ReactNode }) => <div className="flex flex-wrap items-start gap-x-2 [&>button]:mt-3 [&>button.w-full]:w-auto [&>button.w-full]:min-w-40 [&>button.w-full]:flex-1">{children}</div>;
+export const VisitActions = ({ children }: { children: ReactNode }) => <div className="flex flex-wrap items-start gap-x-2 [&>button]:mt-3 [&>button.w-full]:w-auto [&>button.w-full]:flex-[99_1_10rem]">{children}</div>;
 
 /** The dealer cannot make it, or the driver did not come. The driver may pick another time, and the EV is free for others. */
 export function CancelVisit({ r, at, onDone }: { r: DealerRequest; at: string; onDone: (v: DealerView) => void }) {
