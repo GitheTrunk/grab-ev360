@@ -123,7 +123,7 @@ function EvRow({ e, onDone }: { e: Ev; onDone: (v: StaffView) => void }) {
       ) : (
         <>
           <span>{money(e.price)}</span>
-          {e.stock > 0 ? <Tag>{t('{n} in stock', { n: e.stock })}</Tag> : <Tag tone="red">{t('Out of stock')}</Tag>}
+          {e.stock > 0 ? <Tag>{t('{n} in stock', { n: e.stock })}{e.held > 0 && ` · ${t('{n} held', { n: e.held })}`}</Tag> : <Tag tone="red">{t('Out of stock')}</Tag>}
           <Button type="button" variant="ghost" className="w-auto" onClick={() => setEdit({ stock: String(e.stock), price: String(e.price) })}>{t('Change')}</Button>
         </>
       )}

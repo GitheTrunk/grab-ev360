@@ -2,6 +2,7 @@ import { useState, type ReactNode } from 'react';
 import { type DriverOffer, type EvChoice, api, dateTime, day, money, type DeclineReason, type DriverView } from '../api';
 import { useT } from '../i18n';
 import { Button, Card, cx, Meter, Row, Tag, VehiclePhoto } from '../ui';
+import { StopWithDealer, VisitNotes } from './VehicleCheck';
 
 export interface ScreenProps {
   v: DriverView;
@@ -341,6 +342,7 @@ export function Offers({ v, busy, act, go }: ScreenProps) {
         <Row label={t('Existing loan repayments')} value={`${money(v.driver.debt_day + v.driver.other_debt_day, true)}${t('/day')}`} />
         <Row label={t('Safe limit for a new payment ({pct}%)', { pct: v.share_pct })} value={`${money(v.cap, true)}${t('/day')}`} />
       </div>
+      {v.driver.stage === 'requested' && best && <VisitNotes v={v} />}
       {v.offers.map((o, i) => (
         <div key={o.id} className={cx('space-y-2 rounded-2xl border p-4', o.status === 'accepted' ? 'border-brand-dark bg-brand-light' : 'border-line', o.status === 'declined' && 'opacity-50')}>
           <div className="flex items-start justify-between gap-2">
@@ -410,7 +412,8 @@ export function Handover({ v, busy, act }: ScreenProps) {
         <div className="flex items-center justify-between"><b>{v.accepted.dealer}</b><Tag>{t('Offer accepted')}</Tag></div>
         <div className="text-sm text-mut">{v.accepted.ev_model} · {money(v.accepted.monthly, true)}{t('/month')}</div>
       </Card>
-      {handover_at && !change ? (
+      {stage === 'accepted' && <VisitNotes v={v} cancelledAt={handover_at} />}
+      {handover_at && stage !== 'accepted' && !change ? (
         <Card tone="soft" className="space-y-1 text-center">
           <div className="text-sm text-brand-dark">{t(handover_ok ? 'Handover confirmed by the dealer' : 'Your proposed handover time')}</div>
           <div className="text-xl font-bold">{dateTime(handover_at)}</div>
@@ -427,6 +430,7 @@ export function Handover({ v, busy, act }: ScreenProps) {
           <Button disabled={!at || busy}>{busy ? t('Sending…') : t('Send to the dealer')}</Button>
         </form>
       )}
+      {v.can_leave && <StopWithDealer v={v} busy={busy} act={act} />}
     </Screen>
   );
 }

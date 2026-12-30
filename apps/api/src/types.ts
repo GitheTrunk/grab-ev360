@@ -80,7 +80,7 @@ export interface Driver {
   months_driving: number; // months on the ride platform
   stage: DriverStage;
   offer_id: string | null;
-  handover_at: string | null; // ISO time the driver proposed
+  handover_at: string | null; // ISO time the driver proposed. Still here in stage accepted: the dealer cancelled that time
   handover_ok: boolean; // the dealer agreed to that time
   trade_in: boolean; // false: the driver keeps the old vehicle
   vehicle_loan: number; // still owed on the old vehicle, in total. The trade-in value pays it off first.
@@ -134,6 +134,7 @@ export interface Offer extends Terms {
   tradein_value: number;
   months: number;
   status: 'sent' | 'accepted' | 'declined';
+  held: boolean; // one EV is kept for this driver: from the visit the dealer confirmed until the handover, or until it is called off
   left_by_driver: boolean; // the driver had accepted it, and stopped before agreeing to the vehicle check
   created_at: string;
 }
@@ -151,6 +152,7 @@ export interface Check {
   note: string;
   decided_at: string | null;
   agreed: boolean;
+  cancelled: boolean; // the dealer cancelled this time, and the driver may book another
 }
 
 /** The fuel and EV cost a driver saw when asking for offers, with the prices used. Never changed afterwards. */

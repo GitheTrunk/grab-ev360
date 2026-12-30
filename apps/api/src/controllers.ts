@@ -165,6 +165,12 @@ export class DealerController {
     return this.svc.recordCheck(await this.svc.dealerFrom(auth), requestId, body ?? {});
   }
 
+  @Post('requests/:requestId/visit/cancel')
+  @HttpCode(200)
+  async cancelVisit(@Headers('authorization') auth: string, @Param('requestId') requestId: string, @Body() body: { at?: unknown }) {
+    return this.svc.cancelVisit(await this.svc.dealerFrom(auth), requestId, body?.at);
+  }
+
   @Post('requests/:requestId/confirm')
   @HttpCode(200)
   async confirm(@Headers('authorization') auth: string, @Param('requestId') requestId: string, @Body() body: { at?: unknown }) {

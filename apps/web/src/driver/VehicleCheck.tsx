@@ -1,33 +1,60 @@
-import { useState } from 'react';
+import { useState, type ReactNode } from 'react';
 import { api, dateTime, money } from '../api';
 import { useT } from '../i18n';
 import { Button, Card, cx, Row, Tag, VehiclePhoto } from '../ui';
 import { DECLINED, localTime, Screen, Title, type ScreenProps } from './screens';
 
-/** After accepting: book a day, let the dealer check the old vehicle, then agree to the final numbers or stop with this dealer. */
-export function VehicleCheck({ v, busy, act }: ScreenProps) {
-  const t = useT();
-  const [at, setAt] = useState(() => localTime(1, 9));
-  const [change, setChange] = useState(false);
-  const [sure, setSure] = useState(false);
-  const { check: c, accepted: o, driver: d } = v;
-  if (!o) return null;
-  const final = c?.final;
+const HOUR = 3_600_000;
+/** The dealer sees one driver an hour. The API has the final say. */
+const isTaken = (at: string, taken: string[]) => taken.some((x) => Math.abs(new Date(x).getTime() - new Date(at).getTime()) < HOUR);
 
-  const stop = sure ? (
+/** Tomorrow from 9:00, the first hour that is still free. */
+function firstFree(taken: string[]) {
+  for (let hour = 9; hour < 17; hour++) if (!isTaken(localTime(1, hour), taken)) return localTime(1, hour);
+  return localTime(2, 9);
+}
+
+/** Shown when a visit was called off, or when no EV is left to hold. */
+export function VisitNotes({ v, cancelledAt }: { v: ScreenProps['v']; cancelledAt?: string | null }) {
+  const t = useT();
+  const note = (body: ReactNode) => <p className="rounded-xl bg-sun-light p-3 text-sm">{body}</p>;
+  return (
+    <>
+      {cancelledAt && note(t('The dealer cancelled your visit on {time}. Pick another time.', { time: dateTime(cancelledAt) }))}
+      {!v.ev_free && note(t('No {model} is free right now: other drivers have booked them. You can wait, or stop here and choose another EV.', { model: v.accepted?.ev_model ?? v.ev?.model ?? '' }))}
+    </>
+  );
+}
+
+export function StopWithDealer({ v, busy, act, label = 'Stop with this dealer' }: Pick<ScreenProps, 'v' | 'busy' | 'act'> & { label?: string }) {
+  const t = useT();
+  const [sure, setSure] = useState(false);
+  if (!sure) return <button className="min-h-11 w-full font-semibold text-mut underline" onClick={() => setSure(true)}>{t(label)}</button>;
+  return (
     <div className="space-y-2 rounded-2xl border border-line p-4">
-      <p>{t('This ends the deal with {dealer}. You can then choose another offer, or ask again.', { dealer: o.dealer })}</p>
+      <p>{t('This ends the deal with {dealer}. You can then choose another offer, or ask again.', { dealer: v.accepted!.dealer })}</p>
       <Button variant="danger" disabled={busy} onClick={() => act(() => api.leaveDealer())}>{t('Yes, stop with this dealer')}</Button>
       <button className="min-h-11 w-full font-semibold text-mut" onClick={() => setSure(false)}>{t('Go back')}</button>
     </div>
-  ) : (
-    <button className="min-h-11 w-full font-semibold text-mut underline" onClick={() => setSure(true)}>{t(final ? 'No, choose another dealer' : 'Stop with this dealer')}</button>
   );
+}
+
+/** After accepting: book a day, let the dealer check the old vehicle, then agree to the final numbers or stop with this dealer. */
+export function VehicleCheck({ v, busy, act }: ScreenProps) {
+  const t = useT();
+  const [at, setAt] = useState(() => firstFree(v.taken));
+  const [change, setChange] = useState(false);
+  const { check: c, accepted: o, driver: d } = v;
+  if (!o) return null;
+  const final = c?.final;
+  const clash = !!at && isTaken(at, v.taken);
+
+  const stop = <StopWithDealer v={v} busy={busy} act={act} label={final ? 'No, choose another dealer' : undefined} />;
 
   if (c && final) {
     const keep = c.result === 'keep';
     return (
-      <Screen actions={final.affordable && !sure ? <Button disabled={busy} onClick={() => act(() => api.agreeCheck(c.decided_at!))}>{busy ? t('Sending…') : t('Agree and pick a handover time')}</Button> : undefined}>
+      <Screen actions={final.affordable ? <Button disabled={busy} onClick={() => act(() => api.agreeCheck(c.decided_at!))}>{busy ? t('Sending…') : t('Agree and pick a handover time')}</Button> : undefined}>
         <Title>{t(keep ? 'You keep your vehicle' : 'Your final trade-in value')}</Title>
         <div className="rounded-2xl border border-line p-4">
           <div className="flex items-center justify-between gap-2"><b className="font-semibold">{o.dealer}</b><Tag tone={keep ? 'sun' : 'green'}>{t(keep ? 'No trade-in' : 'Trade-in confirmed')}</Tag></div>
@@ -74,10 +101,12 @@ export function VehicleCheck({ v, busy, act }: ScreenProps) {
         <Row label={t('Estimated trade-in value')} value={money(o.tradein_value)} />
         <Row label={o.ev_model} value={`${money(o.monthly, true)}${t('/month')}`} />
       </Card>
-      {c && !change ? (
+      <VisitNotes v={v} cancelledAt={c?.cancelled ? c.at : null} />
+      {c && !c.cancelled && !change ? (
         <Card tone="soft" className="space-y-1 text-center">
           <div className="text-sm text-brand-dark">{t(c.ok ? 'Vehicle check confirmed' : 'Your proposed time')}</div>
           <div className="text-xl font-bold">{dateTime(c.at)}</div>
+          {v.held && <div className="text-sm font-semibold text-brand-dark">{t('One {model} is held for you.', { model: o.ev_model })}</div>}
           <div className="text-sm text-mut">{t(c.ok ? 'Bring your vehicle, its papers and your ID.' : 'Waiting for the dealer to confirm.')}</div>
           {!c.ok && <button className="min-h-11 px-3 text-sm font-semibold text-brand-dark underline" onClick={() => setChange(true)}>{t('Pick another time')}</button>}
         </Card>
@@ -86,7 +115,13 @@ export function VehicleCheck({ v, busy, act }: ScreenProps) {
           <label className="block text-sm font-semibold">{t('When can you bring your vehicle?')}
             <input type="datetime-local" required min={localTime()} value={at} onChange={(e) => setAt(e.target.value)} className="mt-1 min-h-11 w-full rounded-xl border border-line bg-white px-3 py-2 text-base font-normal" />
           </label>
-          <Button disabled={!at || busy}>{busy ? t('Sending…') : t('Send to the dealer')}</Button>
+          {v.taken.length > 0 && (
+            <div className="text-sm text-mut">{t('Other drivers have booked these times. A visit takes 1 hour.')}
+              <div className="mt-1 flex flex-wrap gap-1.5">{v.taken.map((x) => <span key={x} className="rounded-full bg-paper px-2.5 py-1 line-through">{dateTime(x)}</span>)}</div>
+            </div>
+          )}
+          {clash && <p role="alert" className="text-sm font-semibold text-alert">{t('This time is taken. Pick another one')}</p>}
+          <Button disabled={!at || busy || clash}>{busy ? t('Sending…') : t('Send to the dealer')}</Button>
         </form>
       )}
       {stop}

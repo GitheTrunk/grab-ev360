@@ -24,6 +24,8 @@ async function passCheck(svc, driver, dealer, requestId, result) {
   return svc.agreeCheck(driver, (await svc.driverView(driver)).check.decided_at);
 }
 const tomorrow = () => new Date(Date.now() + 86_400_000).toISOString();
+const day0 = Date.now();
+const inHours = (n) => new Date(day0 + n * 3_600_000).toISOString();
 
 test('rules: daily payment and 30% safe limit', () => {
   assert.equal(dailyPayment({ price: 5000, tradein_value: 1600, months: 24 }), 5.45);
@@ -288,23 +290,92 @@ for (const [kind, newStore] of Object.entries(stores)) {
     assert.deepEqual((await svc.driverView('drv_test_3')).ev.savings, seen);
   });
 
-  test(`${kind}: the last EV in stock is handed over only once`, async () => {
+  test(`${kind}: the last EV is held for one driver, and handed over only to them`, async () => {
     const svc = await setup();
     await svc.editEv(EV, { stock: 1 });
-    const ids = [];
-    for (const driver of [DRIVER, 'drv_test_3']) {
+    const two = [];
+    for (const [i, driver] of [DRIVER, 'drv_test_3'].entries()) {
       await svc.requestOffers(driver, EV);
       const requestId = (await svc.dealerView(DEALER)).requests.find((r) => r.status === 'open').id;
       await svc.sendOffer(DEALER, { requestId, price: 5000, tradeinValue: 1600, months: 36 });
       await svc.acceptOffer(driver, (await svc.driverView(driver)).offers[0].id);
-      await passCheck(svc, driver, DEALER, requestId);
-      const d = await svc.proposeHandover(driver, { at: tomorrow() });
-      await svc.confirmHandover(DEALER, requestId, d.driver.handover_at);
-      ids.push(requestId);
+      two.push({ driver, requestId, at: (await svc.bookCheck(driver, { at: inHours(24 + i) })).check.at });
     }
-    const results = await Promise.allSettled(ids.map((x) => svc.completeHandover(DEALER, x)));
-    assert.deepEqual(results.map((r) => r.status).sort(), ['fulfilled', 'rejected']);
-    assert.equal((await svc.staffView()).evs.find((e) => e.id === EV).stock, 0);
+    const results = await Promise.allSettled(two.map((x) => svc.confirmCheck(DEALER, x.requestId, x.at)));
+    assert.deepEqual(results.map((r) => r.status).sort(), ['fulfilled', 'rejected'], 'also when the dealer confirms both at the same moment');
+    assert.match(results.find((r) => r.reason).reason.message, /held for another driver/);
+    const [won, lost] = results[0].status === 'fulfilled' ? two : two.toReversed();
+    assert.deepEqual((({ held, ev_free, can_leave }) => [held, ev_free, can_leave])(await svc.driverView(lost.driver)), [false, false, true]);
+    assert.equal((await svc.driverView(won.driver)).held, true);
+    assert.ok(!(await svc.driverView('drv_test_2')).evs.some((e) => e.id === EV), 'nobody else is offered an EV that is held');
+    assert.equal((await svc.staffView()).evs.find((e) => e.id === EV).held, 1);
+
+    // The first driver does not come: the dealer cancels, and the EV is free for the other one.
+    await assert.rejects(svc.cancelVisit(OTHER, won.requestId, won.at), /not found/);
+    await assert.rejects(svc.cancelVisit(DEALER, won.requestId, inHours(99)), /just changed/);
+    await svc.cancelVisit(DEALER, won.requestId, won.at);
+    const d = await svc.driverView(won.driver);
+    assert.deepEqual([d.held, d.check.cancelled, d.check.ok], [false, true, false]);
+    assert.equal((await svc.hostHome(won.driver)).ev360.cancelled, true);
+    await assert.rejects(svc.cancelVisit(DEALER, won.requestId, won.at), /just changed/, 'only once');
+    await svc.confirmCheck(DEALER, lost.requestId, lost.at);
+    await svc.recordCheck(DEALER, lost.requestId, { result: 'trade_in', price: 5000, tradeinValue: 1600, months: 36 });
+    await svc.agreeCheck(lost.driver, (await svc.driverView(lost.driver)).check.decided_at);
+    const { driver } = await svc.proposeHandover(lost.driver, { at: tomorrow() });
+    await svc.confirmHandover(DEALER, lost.requestId, driver.handover_at);
+    await svc.completeHandover(DEALER, lost.requestId);
+    const ev = (await svc.staffView()).evs.find((e) => e.id === EV);
+    assert.deepEqual([ev.stock, ev.held], [0, 0]);
+  });
+
+  test(`${kind}: one dealer sees one driver an hour`, async () => {
+    const svc = await setup();
+    const drivers = [DRIVER, 'drv_test_3'];
+    for (const driver of drivers) {
+      await svc.requestOffers(driver, EV);
+      const requestId = (await svc.dealerView(DEALER)).requests.find((r) => r.status === 'open').id;
+      for (const dealer of [DEALER, OTHER]) await svc.sendOffer(dealer, { requestId, price: 5000, tradeinValue: 1600, months: 36 });
+      await svc.acceptOffer(driver, (await svc.driverView(driver)).offers.find((o) => o.dealer_id === DEALER).id);
+    }
+    const at = inHours(24);
+    const results = await Promise.allSettled(drivers.map((x) => svc.bookCheck(x, { at })));
+    assert.deepEqual(results.map((r) => r.status).sort(), ['fulfilled', 'rejected'], 'also when both book at the same moment');
+    assert.match(results.find((r) => r.reason).reason.message, /time is taken/);
+    const [first, second] = results[0].status === 'fulfilled' ? drivers : drivers.toReversed();
+    const v = await svc.driverView(second);
+    assert.deepEqual([v.taken.map((x) => new Date(x).toISOString()), (await svc.driverView(first)).taken], [[at], []], 'the second driver sees the time, not who booked it');
+    await assert.rejects(svc.bookCheck(second, { at: inHours(24.5) }), /time is taken/);
+    await assert.rejects(svc.bookCheck(second, { at: inHours(23.5) }), /time is taken/);
+    await svc.bookCheck(second, { at: inHours(25) });
+    await svc.bookCheck(second, { at: inHours(25.5) }); // their own time never blocks them
+
+    // Stopping with the dealer frees the time, and another dealer has their own times.
+    let d = await svc.leaveDealer(first);
+    d = await svc.acceptOffer(first, d.offers[0].id);
+    await svc.bookCheck(first, { at: inHours(25.5) });
+    await svc.bookCheck(second, { at });
+  });
+
+  test(`${kind}: a cancelled handover frees the EV, and the driver picks another time or dealer`, async () => {
+    const { svc, requestId } = await withRequest();
+    for (const dealer of [DEALER, OTHER]) await svc.sendOffer(dealer, { requestId, price: 5000, tradeinValue: 1600, months: 36 });
+    await svc.acceptOffer(DRIVER, (await svc.driverView(DRIVER)).offers.find((o) => o.dealer_id === DEALER).id);
+    await passCheck(svc, DRIVER, DEALER, requestId, { result: 'keep', reason: 'condition', price: 5000, tradeinValue: 0, months: 36 });
+    let d = await svc.proposeHandover(DRIVER, { at: tomorrow() });
+    await svc.cancelVisit(DEALER, requestId, d.driver.handover_at);
+    d = await svc.driverView(DRIVER);
+    assert.deepEqual([d.driver.stage, d.held, d.can_leave], ['accepted', true, false], 'not confirmed yet: the EV stays held');
+    d = await svc.proposeHandover(DRIVER, { at: tomorrow() });
+    await svc.confirmHandover(DEALER, requestId, d.driver.handover_at);
+    const v = await svc.cancelVisit(DEALER, requestId, d.driver.handover_at);
+    assert.deepEqual([v.requests[0].stage, v.requests[0].handover_at, v.requests[0].held], ['accepted', null, false]);
+    d = await svc.driverView(DRIVER);
+    assert.deepEqual([d.driver.stage, d.driver.handover_ok, d.can_leave], ['accepted', false, true]);
+    assert.equal((await svc.hostHome(DRIVER)).ev360.cancelled, true);
+    d = await svc.leaveDealer(DRIVER);
+    assert.deepEqual([d.driver.stage, d.driver.trade_in, d.driver.handover_at], ['requested', true, null], 'the next dealer looks at the vehicle again');
+    d = await svc.acceptOffer(DRIVER, d.offers[0].id);
+    assert.deepEqual([d.needs_check, d.accepted.dealer], [true, 'Test Dealer B']);
   });
 }
 

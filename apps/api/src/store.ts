@@ -1,5 +1,6 @@
 import { createClient, type SupabaseClient } from '@supabase/supabase-js';
 import { devData } from './dev-data.js';
+import { freeStock, tooClose, visitTimes } from './rules.js';
 import type { Check, Db, Offer, Table } from './types.js';
 
 export const STORE = Symbol('STORE');
@@ -18,6 +19,12 @@ export type CancelResult = 'ok' | 'late';
 /** ok: the offer has the final numbers. changed: the dealer changed the result meanwhile. late: nothing to agree to. */
 export type AgreeResult = 'ok' | 'changed' | 'late';
 
+/** ok: booked. taken: the dealer sees another driver then. late: already confirmed, or nothing to book. */
+export type BookResult = 'ok' | 'taken' | 'late';
+
+/** ok: confirmed, and one EV is held. changed: the driver changed the time meanwhile. no_stock: every EV is held or sold. */
+export type ConfirmResult = 'ok' | 'changed' | 'no_stock';
+
 export interface Store {
   all<T extends Table>(table: T): Promise<Db[T]>;
   insert<T extends Table>(table: T, row: Row<T>): Promise<Row<T>>;
@@ -31,9 +38,17 @@ export interface Store {
   cancel(driverId: string): Promise<CancelResult>;
   /** The driver agrees to the result of the vehicle check, all or nothing. */
   agree(driverId: string, check: Check): Promise<AgreeResult>;
-  /** The driver stops with the dealer they chose, before agreeing. The request opens again, with the other dealers' offers. */
+  /** The driver books a time for the vehicle check, if this dealer is free then. */
+  book(driverId: string, offerId: string, at: string): Promise<BookResult>;
+  /** The dealer confirms the check or handover time they saw, and one EV is held for this driver, all or nothing. */
+  confirm(offerId: string, at: string): Promise<ConfirmResult>;
+  /** The dealer calls off that visit, and the EV is free again. */
+  cancelVisit(offerId: string, at: string): Promise<CancelResult>;
+  /** The driver stops with the dealer they chose, before agreeing or while no EV is held. The request opens again, with the other dealers' offers. */
   leave(driverId: string): Promise<CancelResult>;
 }
+
+const NOT_CHECKED = { result: null, price: null, tradein_value: null, months: null, reason: null, note: '', decided_at: null };
 
 /** Keeps test data in memory. It starts fresh every time the API restarts. */
 export class MemoryStore implements Store {
@@ -72,6 +87,7 @@ export class MemoryStore implements Store {
     const ev = this.db.evs.find((e) => e.id === offer.ev_id);
     if (!ev || ev.stock < 1) return 'no_stock';
     ev.stock -= 1;
+    this.db.offers.find((o) => o.id === offer.id)!.held = false;
     Object.assign(driver, { stage: 'completed', completed_at: new Date().toISOString() });
     return 'ok';
   }
@@ -98,17 +114,59 @@ export class MemoryStore implements Store {
     now.agreed = true;
     return 'ok';
   }
+  async book(driverId: string, offerId: string, at: string): Promise<BookResult> {
+    const driver = this.db.drivers.find((d) => d.id === driverId && d.offer_id === offerId && d.stage === 'accepted');
+    const check = this.db.checks.find((c) => c.id === offerId);
+    if (!driver || check?.ok || check?.agreed) return 'late';
+    const { dealer_id } = this.db.offers.find((o) => o.id === offerId)!;
+    if (visitTimes(dealer_id, offerId, this.db.offers, this.db.checks).some((x) => tooClose(x, at))) return 'taken';
+    if (check) Object.assign(check, { at, cancelled: false });
+    else this.db.checks.push({ id: offerId, at, ok: false, ...NOT_CHECKED, agreed: false, cancelled: false });
+    return 'ok';
+  }
+  async confirm(offerId: string, at: string): Promise<ConfirmResult> {
+    const driver = this.db.drivers.find((d) => d.offer_id === offerId);
+    const offer = this.db.offers.find((o) => o.id === offerId);
+    const check = this.db.checks.find((c) => c.id === offerId && c.at === at && !c.ok && !c.cancelled);
+    const handover = driver?.stage === 'handover' && !driver.handover_ok && driver.handover_at === at;
+    if (!driver || !offer || !(driver.stage === 'accepted' ? check : handover)) return 'changed';
+    const ev = this.db.evs.find((e) => e.id === offer.ev_id);
+    if (!offer.held && (!ev || freeStock(ev, this.db.offers) < 1)) return 'no_stock';
+    offer.held = true;
+    if (driver.stage === 'accepted') check!.ok = true;
+    else driver.handover_ok = true;
+    return 'ok';
+  }
+  async cancelVisit(offerId: string, at: string): Promise<CancelResult> {
+    const driver = this.db.drivers.find((d) => d.offer_id === offerId);
+    const check = this.db.checks.find((c) => c.id === offerId && c.at === at && !c.agreed && !c.cancelled);
+    if (driver?.stage === 'accepted' && check) Object.assign(check, { ok: false, cancelled: true, ...NOT_CHECKED });
+    else if (driver?.stage === 'handover' && driver.handover_at === at) {
+      const confirmed = driver.handover_ok;
+      Object.assign(driver, { stage: 'accepted', handover_ok: false });
+      if (!confirmed) return 'ok'; // the EV held since the vehicle check stays with the driver
+    } else return 'late';
+    this.db.offers.find((o) => o.id === offerId)!.held = false;
+    return 'ok';
+  }
   async leave(driverId: string): Promise<CancelResult> {
     const driver = this.db.drivers.find((d) => d.id === driverId);
     const offer = this.db.offers.find((o) => o.id === driver?.offer_id);
     const request = this.db.requests.find((r) => r.id === offer?.request_id);
-    if (!driver || !offer || driver.stage !== 'accepted' || !request?.trade_in || this.db.checks.some((c) => c.id === offer.id && c.agreed)) return 'late';
-    Object.assign(offer, { status: 'declined', left_by_driver: true });
+    if (!driver || !offer || driver.stage !== 'accepted' || !request) return 'late';
+    const check = this.db.checks.find((c) => c.id === offer.id);
+    if (offer.held && (!request.trade_in || check?.agreed)) return 'late';
+    // What this dealer found counts only for this dealer: the next one looks at the vehicle again.
+    if (check?.agreed && check.result === 'keep') {
+      Object.assign(request, { trade_in: true, vehicle_loan: driver.vehicle_loan });
+      driver.trade_in = true;
+    }
+    Object.assign(offer, { status: 'declined', left_by_driver: true, held: false });
     for (const o of this.db.offers) {
       const said_no = this.db.declines.some((x) => x.request_id === o.request_id && x.dealer_id === o.dealer_id);
       if (o.request_id === request.id && o.status === 'declined' && !o.left_by_driver && !said_no) o.status = 'sent';
     }
-    Object.assign(driver, { stage: 'requested', offer_id: null });
+    Object.assign(driver, { stage: 'requested', offer_id: null, handover_at: null });
     request.status = 'open';
     return 'ok';
   }
@@ -169,6 +227,21 @@ export class SupabaseStore implements Store {
     const { data, error } = await this.sb.rpc('ev360_agree_check', { p_driver: driverId, p_offer: check.id, p_decided_at: check.decided_at });
     if (error) throw new Error(`Agreeing to a vehicle check failed: ${error.message}`);
     return data as AgreeResult;
+  }
+  async book(driverId: string, offerId: string, at: string) {
+    const { data, error } = await this.sb.rpc('ev360_book_check', { p_driver: driverId, p_offer: offerId, p_at: at });
+    if (error) throw new Error(`Booking a vehicle check failed: ${error.message}`);
+    return data as BookResult;
+  }
+  async confirm(offerId: string, at: string) {
+    const { data, error } = await this.sb.rpc('ev360_confirm_visit', { p_offer: offerId, p_at: at });
+    if (error) throw new Error(`Confirming a visit failed: ${error.message}`);
+    return data as ConfirmResult;
+  }
+  async cancelVisit(offerId: string, at: string) {
+    const { data, error } = await this.sb.rpc('ev360_cancel_visit', { p_offer: offerId, p_at: at });
+    if (error) throw new Error(`Cancelling a visit failed: ${error.message}`);
+    return data as CancelResult;
   }
   async leave(driverId: string) {
     const { data, error } = await this.sb.rpc('ev360_leave_dealer', { p_driver: driverId });

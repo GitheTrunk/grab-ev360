@@ -54,6 +54,7 @@ function useNews(h: HostHome) {
   const t = useT();
   const { stage, offers, handover_at, handover_ok, check, next_payment: pay } = h.ev360;
   if (stage === 'requested') return offers > 0 ? (offers === 1 ? t('An offer is waiting for you') : t('{n} offers are waiting for you', { n: offers })) : t('Dealers are looking at your request');
+  if (h.ev360.cancelled) return t('The dealer cancelled your visit. Pick another time');
   if (check) {
     if (check.done) return t('The dealer checked your vehicle. See the result');
     if (!check.at) return t('Book a day for your vehicle check');
