@@ -4,6 +4,7 @@
 export const KM: Record<string, string> = {
   'Driver': 'អ្នកបើកបរ',
   'Loading…': 'កំពុងផ្ទុក…',
+  'Sending…': 'កំពុងផ្ញើ…',
   'Dealer': 'អ្នកលក់',
   'Your vehicle': 'យានយន្តរបស់អ្នក',
   'Average daily earnings': 'ប្រាក់ចំណូលមធ្យមប្រចាំថ្ងៃ',

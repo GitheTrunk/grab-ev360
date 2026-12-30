@@ -242,7 +242,7 @@ export function Savings({ v, busy, act, page, setPage, go, ev, pickEv, productId
   const other = plan && !plan.fits ? v.evs.find((e) => e.id !== ev?.id && e.type === v.driver.type && e.covers_day !== false && fitting(e)) : undefined;
   const why = NO_PLAN[ev?.reason ?? 'no_product'];
   return (
-    <Screen actions={<Button disabled={busy || !plan} onClick={() => ev && plan && act(() => api.requestOffers(ev.id, plan.product_id ?? undefined))}>{t(plan && !plan.fits ? 'Ask dealers for a better price' : 'Send to dealers')}</Button>}>
+    <Screen actions={<Button disabled={busy || !plan} onClick={() => ev && plan && act(() => api.requestOffers(ev.id, plan.product_id ?? undefined))}>{busy ? t('Sending…') : t(plan && !plan.fits ? 'Ask dealers for a better price' : 'Send to dealers')}</Button>}>
       <Steps n={3} label={t('Your repayment plan')} />
       <Title>{t('Your repayment plan')}</Title>
       {ev && !plan && (
@@ -423,7 +423,7 @@ export function Handover({ v, busy, act }: ScreenProps) {
           <label className="block text-sm font-semibold">{t('Pick a handover time')}
             <input type="datetime-local" required min={localTime()} value={at} onChange={(e) => setAt(e.target.value)} className="mt-1 min-h-11 w-full rounded-xl border border-line bg-white px-3 py-2 text-base font-normal" />
           </label>
-          <Button disabled={!at || busy}>{t('Send to the dealer')}</Button>
+          <Button disabled={!at || busy}>{busy ? t('Sending…') : t('Send to the dealer')}</Button>
         </form>
       )}
     </Screen>

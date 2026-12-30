@@ -1,3 +1,4 @@
+import { formatDateTime, formatDay } from './dates';
 import { session } from './host/bridge';
 import { work, type WorkRole } from './work';
 
@@ -141,7 +142,7 @@ export function previewCost(price: number, tradein: number, months: number, x: T
 
 export const money = (n: number, cents = false) => '$' + (cents ? n.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 }) : Math.round(n).toLocaleString('en-US'));
 
-const locale = () => (document.documentElement.lang === 'km' ? 'km-KH' : 'en-GB');
-export const dateTime = (iso: string) => new Date(iso).toLocaleString(locale(), { weekday: 'short', day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' });
+const khmer = () => document.documentElement.lang === 'km';
+export const dateTime = (iso: string) => formatDateTime(iso, khmer());
 /** A calendar day without a time, such as the day a payment is due. */
-export const day = (ymd: string) => new Date(`${ymd}T00:00:00Z`).toLocaleDateString(locale(), { day: 'numeric', month: 'short', year: 'numeric', timeZone: 'UTC' });
+export const day = (ymd: string) => formatDay(ymd, khmer());
