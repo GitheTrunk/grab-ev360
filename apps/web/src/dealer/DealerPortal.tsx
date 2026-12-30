@@ -40,7 +40,7 @@ function OfferForm({ r, onDone }: { r: DealerRequest; onDone: (v: DealerView) =>
         </div>
       )}
       <ErrorNote error={act.error && t(act.error)} />
-      <Button disabled={act.busy || !ready || !ok}>{t(r.my_offer ? 'Update offer' : 'Send offer')}</Button>
+      <Button disabled={act.busy || !ready || !ok}>{act.busy ? t('Sending…') : t(r.my_offer ? 'Update offer' : 'Send offer')}</Button>
     </form>
   );
 }

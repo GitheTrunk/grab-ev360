@@ -65,6 +65,8 @@ Only needed for a deployed link, or to test against Supabase. To change the tabl
    **After pulling a new migration, run steps 2 and 3 before you deploy:** the API refuses to start on a database without it.
 4. Set `SUPABASE_URL` and `SUPABASE_SERVICE_ROLE_KEY` (the `sb_secret_...` key) for the API, in `apps/api/.env` or in its Vercel project. On a server also set `SESSION_SECRET` (a long random text), `STAFF_PASSWORD` (at least 12 characters) and, for a test link, `DEMO_HOST=true`. Never in `apps/web`, a commit or a chat.
 
+On Vercel the API runs in Tokyo (`hnd1` in `apps/api/vercel.json`), next to the database: one tap makes several trips between them. If the database moves, change this too.
+
 ## Check your work
 
 ```bash
