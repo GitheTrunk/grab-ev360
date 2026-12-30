@@ -636,20 +636,22 @@ test('sign-in: roles do not mix, and guessing is slowed down', async () => {
 test('sign-in: on a server the local password never works and staff need a long one', async () => {
   const svc = new Ev360Service(new MemoryStore());
   const server = (more) => ({ NODE_ENV: 'production', SESSION_SECRET: 'only-for-this-test', ...more });
+  const notReady = (e) => e.getStatus() === 503 && /not set up/.test(e.message); // not "Wrong": no password could be right
   const local = `Bearer ${(await svc.signIn({ role: 'dealer', code: DEALER, password: 'demo' })).token}`;
   await withEnv(server(), async () => {
     await assert.rejects(svc.signIn({ role: 'dealer', code: DEALER, password: 'demo' }), /Wrong/);
-    await assert.rejects(svc.signIn({ role: 'staff', password: 'demo' }), /Wrong/);
-    await assert.rejects(svc.signIn({ role: 'staff', password: '' }), /Wrong/);
+    await assert.rejects(svc.signIn({ role: 'staff', password: 'demo' }), notReady);
+    await assert.rejects(svc.signIn({ role: 'staff', password: '' }), notReady);
     await assert.rejects(svc.dealerFrom(local), /Sign in/);
   });
   await withEnv(server({ STAFF_PASSWORD: ' a long enough one\n' }), () => svc.signIn({ role: 'staff', password: 'a long enough one' })); // pasted with a space and a line end
-  await withEnv(server({ STAFF_PASSWORD: 'short       ' }), () => assert.rejects(svc.signIn({ role: 'staff', password: 'short' }), /Wrong/, 'spaces do not make it longer'));
-  await withEnv(server({ STAFF_PASSWORD: 'short' }), () => assert.rejects(svc.signIn({ role: 'staff', password: 'short' }), /Wrong/));
+  await withEnv(server({ STAFF_PASSWORD: 'short       ' }), () => assert.rejects(svc.signIn({ role: 'staff', password: 'short' }), notReady, 'spaces do not make it longer'));
+  await withEnv(server({ STAFF_PASSWORD: 'short' }), () => assert.rejects(svc.signIn({ role: 'staff', password: 'short' }), notReady));
   let session;
   await withEnv(server({ STAFF_PASSWORD: 'a long enough one' }), async () => {
     session = `Bearer ${(await svc.signIn({ role: 'staff', password: 'a long enough one' })).token}`;
     svc.assertStaff(session);
+    await assert.rejects(svc.signIn({ role: 'staff', password: 'not the right one' }), /Wrong/);
   });
   await withEnv(server({ STAFF_PASSWORD: 'another long enough one' }), async () => assert.throws(() => svc.assertStaff(session), /Sign in/, 'a new password ends old sessions'));
 });

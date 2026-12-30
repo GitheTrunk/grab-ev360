@@ -12,6 +12,7 @@ function SignIn({ role }: { role: WorkRole }) {
   const act = useAction();
   const [code, setCode] = useState('');
   const [password, setPassword] = useState('');
+  const [shown, setShown] = useState(false);
   const dealer = role === 'dealer';
   return (
     <form
@@ -19,8 +20,7 @@ function SignIn({ role }: { role: WorkRole }) {
       onSubmit={async (e) => {
         e.preventDefault();
         const done = await act.run(() => api.signIn({ role, code, password }));
-        if (done) work.set(role, done.token);
-        else setPassword('');
+        if (done) work.set(role, done.token); // a wrong password stays, so "Show" can tell what went wrong
       }}
     >
       <img src="/favicon.svg" alt="" className="size-12" />
@@ -33,10 +33,14 @@ function SignIn({ role }: { role: WorkRole }) {
           <input className={field} required autoFocus autoComplete="username" autoCapitalize="none" spellCheck={false} value={code} onChange={(e) => setCode(e.target.value)} />
         </label>
       )}
-      <label className="block text-sm font-medium">{t('Password')}
-        <input className={field} type="password" required autoFocus={!dealer} autoComplete="current-password" value={password} onChange={(e) => setPassword(e.target.value)} />
-      </label>
-      <ErrorNote error={act.error && (act.error === 'Wrong code or password' ? t(dealer ? 'Wrong code or password' : 'Wrong password') : act.error.startsWith('Too many') ? t('Too many tries. Wait a minute and try again.') : t(act.error))} />
+      <div>
+        <label htmlFor="password" className="block text-sm font-medium">{t('Password')}</label>
+        <div className="relative">
+          <input id="password" className={`${field} pr-20`} type={shown ? 'text' : 'password'} required autoFocus={!dealer} autoComplete="current-password" autoCapitalize="none" spellCheck={false} value={password} onChange={(e) => setPassword(e.target.value)} />
+          <button type="button" className="absolute bottom-0 right-0 min-h-12 rounded-xl px-4 text-sm font-semibold text-brand" aria-label={t(shown ? 'Hide password' : 'Show password')} onClick={() => setShown(!shown)}>{t(shown ? 'Hide' : 'Show')}</button>
+        </div>
+      </div>
+      <ErrorNote error={act.error && (act.error === 'Wrong code or password' ? t(dealer ? 'Wrong code or password' : 'Wrong password') : act.error.startsWith('Too many') ? t('Too many tries. Wait a minute and try again.') : act.error.startsWith('The admin password is not set up') ? t('The admin password is not set up. Set STAFF_PASSWORD on the server, at least 12 characters.') : t(act.error))} />
       <Button className="min-h-12" disabled={act.busy}>{t('Sign in')}</Button>
       {import.meta.env.DEV && <p className="rounded-xl bg-paper p-3 text-xs text-mut">{t(dealer ? 'Only on this computer: code dlr_test_a, dlr_test_b or dlr_test_c, password demo.' : 'Only on this computer: password demo.')}</p>}
     </form>

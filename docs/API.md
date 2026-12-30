@@ -23,7 +23,7 @@ Driver routes need `Authorization: Bearer <token>` from `POST /session`; without
 | `POST /driver/check/agree` | `{ decidedAt }`, the `check.decided_at` the driver saw | DriverView. The offer gets the final numbers. Refused above the safe limit |
 | `POST /driver/check/leave` | | DriverView. Stops with this dealer before agreeing, or while no EV is held. The request opens again with the other dealers' offers |
 | `POST /driver/handover` | `{ at }` | DriverView. With a trade-in only after `check/agree` |
-| `POST /session/sign-in` | `{ role: "dealer" \| "staff", code?, password }` | `{ token }`, valid for 8 hours. 401 when wrong, 429 after 5 wrong tries in a minute |
+| `POST /session/sign-in` | `{ role: "dealer" \| "staff", code?, password }` | `{ token }`, valid for 8 hours. 401 when wrong, 429 after 5 wrong tries in a minute, 503 for staff when the server has no `STAFF_PASSWORD` of at least 12 characters |
 | `GET /dealer` | | DealerView |
 | `POST /dealer/offers` | `{ requestId, price, tradeinValue, months }` | DealerView. A second offer replaces the first. `months` must be one of the request's `terms` |
 | `POST /dealer/requests/:requestId/decline` | `{ reason, note? }`, reason `stock`, `condition`, `papers`, `loan` or `other` (then the note is needed) | DealerView. Final for this request, and takes back an offer already sent |

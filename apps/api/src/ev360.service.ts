@@ -1,4 +1,4 @@
-import { BadRequestException, Inject, Injectable, NotFoundException, UnauthorizedException } from '@nestjs/common';
+import { BadRequestException, Inject, Injectable, NotFoundException, ServiceUnavailableException, UnauthorizedException } from '@nestjs/common';
 import { randomUUID } from 'node:crypto';
 import { balance, bestPlan, cashDown, dailyPayment, dayInCambodia, dueOn, isAffordable, monthlyPayment, monthsToAfford, planOptions, SAFE_PCT, safeLimit, totalFee, tradeinByYear, tradeinCredit, WORK_DAYS_PER_MONTH, freeStock, heldCount, visitTimes } from './rules.js';
 import { checkPassword, GuessGuard, hashPassword, LOCAL_PASSWORD, makePassword, production, sameText, staffPassword, staffVersion } from './passwords.js';
@@ -109,7 +109,9 @@ export class Ev360Service {
 
   private staffSignIn(password: string) {
     const right = staffPassword();
-    return right && sameText(password, right) ? signedIn('staff', 'staff', staffVersion(right)) : null;
+    // Said apart from a wrong password: no password could be right, so looking for a typing mistake would not help.
+    if (!right) throw new ServiceUnavailableException('The admin password is not set up. Set STAFF_PASSWORD on the server, at least 12 characters');
+    return sameText(password, right) ? signedIn('staff', 'staff', staffVersion(right)) : null;
   }
 
   private async dealerSignIn(code: string, password: string) {
