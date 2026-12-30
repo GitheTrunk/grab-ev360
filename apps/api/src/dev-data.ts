@@ -92,6 +92,7 @@ export const devData = (): Db => {
   dealer_access: [],
   declines: [],
   payments: [],
+  checks: [],
   requests: [],
   offers: [],
   events: [],

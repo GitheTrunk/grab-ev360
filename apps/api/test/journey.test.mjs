@@ -16,6 +16,13 @@ const DRIVER = 'drv_test_1'; // 3W, earns $38 a day, pays $5 a day on another lo
 const DEALER = 'dlr_test_a';
 const OTHER = 'dlr_test_b';
 const EV = 'ev_test_3w_a'; // $5,000. The test product asks 20% down and an 18% yearly fee
+/** The vehicle check between accepting and the handover, with a result the driver agrees to. */
+async function passCheck(svc, driver, dealer, requestId, result) {
+  const booked = await svc.bookCheck(driver, { at: tomorrow() });
+  await svc.confirmCheck(dealer, requestId, booked.check.at);
+  await svc.recordCheck(dealer, requestId, { result: 'trade_in', price: 5000, tradeinValue: 1600, months: 36, ...result });
+  return svc.agreeCheck(driver, (await svc.driverView(driver)).check.decided_at);
+}
 const tomorrow = () => new Date(Date.now() + 86_400_000).toISOString();
 
 test('rules: daily payment and 30% safe limit', () => {
@@ -62,6 +69,8 @@ for (const [kind, newStore] of Object.entries(stores)) {
     assert.equal(d.driver.stage, 'accepted');
     assert.deepEqual(d.offers.map((o) => o.status), ['accepted', 'declined']);
 
+    await assert.rejects(svc.proposeHandover(DRIVER, { at: tomorrow() }), /check your vehicle first/);
+    await passCheck(svc, DRIVER, DEALER, requestId);
     d = await svc.proposeHandover(DRIVER, { at: tomorrow() });
     assert.equal(d.driver.stage, 'handover');
     await assert.rejects(svc.completeHandover(DEALER, requestId), /Confirm the handover/);
@@ -132,6 +141,7 @@ for (const [kind, newStore] of Object.entries(stores)) {
     await svc.sendOffer(DEALER, { requestId, price: 5000, tradeinValue: 1600, months: 36 });
     const [offer] = (await svc.driverView(DRIVER)).offers;
     await svc.acceptOffer(DRIVER, offer.id);
+    await passCheck(svc, DRIVER, DEALER, requestId);
     await assert.rejects(svc.proposeHandover(DRIVER, { at: '2020-01-01T09:00:00Z' }), /future/);
     await assert.rejects(svc.driverView('nobody'), /not found/);
   });
@@ -287,6 +297,7 @@ for (const [kind, newStore] of Object.entries(stores)) {
       const requestId = (await svc.dealerView(DEALER)).requests.find((r) => r.status === 'open').id;
       await svc.sendOffer(DEALER, { requestId, price: 5000, tradeinValue: 1600, months: 36 });
       await svc.acceptOffer(driver, (await svc.driverView(driver)).offers[0].id);
+      await passCheck(svc, driver, DEALER, requestId);
       const d = await svc.proposeHandover(driver, { at: tomorrow() });
       await svc.confirmHandover(DEALER, requestId, d.driver.handover_at);
       ids.push(requestId);
@@ -387,6 +398,7 @@ for (const [kind, newStore] of Object.entries(stores)) {
     let d = await svc.acceptOffer(DRIVER, offer.id);
     assert.equal(d.my_ev, null);
     await assert.rejects(svc.recordPayment(DEALER, requestId, 1), /after the handover/);
+    await passCheck(svc, DRIVER, DEALER, requestId);
     d = await svc.proposeHandover(DRIVER, { at: tomorrow() });
     await svc.confirmHandover(DEALER, requestId, d.driver.handover_at);
     await svc.completeHandover(DEALER, requestId);
@@ -408,6 +420,113 @@ for (const [kind, newStore] of Object.entries(stores)) {
     d = await svc.driverView(DRIVER);
     assert.deepEqual([d.my_ev.left, d.my_ev.next, d.my_ev.late], [0, null, 0]);
     await assert.rejects(svc.recordPayment(DEALER, requestId, 37), /Everything is paid/);
+  });
+
+  /** Two offers, the first accepted: the driver now has to book the vehicle check. */
+  async function accepted() {
+    const { store, svc, requestId } = await start();
+    await svc.sendOffer(DEALER, { requestId, price: 5000, tradeinValue: 1600, months: 36 });
+    await svc.sendOffer(OTHER, { requestId, price: 5000, tradeinValue: 1500, months: 36 });
+    const d = await svc.acceptOffer(DRIVER, (await svc.driverView(DRIVER)).offers[0].id);
+    return { store, svc, requestId, d };
+  }
+
+  test(`${kind}: vehicle check: book, confirm, and the driver agrees to the final value`, async () => {
+    const { svc, requestId, d: before } = await accepted();
+    assert.deepEqual([before.needs_check, before.check], [true, null]);
+    assert.deepEqual((await svc.hostHome(DRIVER)).ev360.check, { at: null, ok: false, done: false });
+    await assert.rejects(svc.confirmCheck(DEALER, requestId, tomorrow()), /not proposed/);
+    await assert.rejects(svc.bookCheck(DRIVER, { at: '2020-01-01T00:00:00Z' }), /future/);
+    const first = (await svc.bookCheck(DRIVER, { at: tomorrow() })).check.at;
+    const at = (await svc.bookCheck(DRIVER, { at: new Date(Date.now() + 2 * 86_400_000).toISOString() })).check.at;
+    await assert.rejects(svc.confirmCheck(DEALER, requestId, first), /changed the time/);
+    await assert.rejects(svc.confirmCheck(OTHER, requestId, at), /not found/, 'only the dealer who won');
+    const found = { result: 'trade_in', price: 5000, tradeinValue: 1200, months: 36 };
+    await assert.rejects(svc.recordCheck(DEALER, requestId, found), /Confirm the time/);
+    await svc.confirmCheck(DEALER, requestId, at);
+    await assert.rejects(svc.bookCheck(DRIVER, { at: tomorrow() }), /already confirmed/);
+    for (const [body, why] of [[{ result: 'x' }, /trade in or keep/], [{ price: 5001 }, /price/], [{ months: 7 }, /months/], [{ tradeinValue: 5001 }, /tradeinValue/]]) await assert.rejects(svc.recordCheck(DEALER, requestId, { ...found, ...body }), why);
+    await assert.rejects(svc.recordCheck(OTHER, requestId, found), /not found/);
+
+    await svc.recordCheck(DEALER, requestId, { ...found, tradeinValue: 1100 });
+    const old = (await svc.driverView(DRIVER)).check.decided_at;
+    await svc.recordCheck(DEALER, requestId, found);
+    await assert.rejects(svc.agreeCheck(DRIVER, old), /changed the result/, 'never a result the driver did not see');
+    let d = await svc.driverView(DRIVER);
+    assert.deepEqual([d.accepted.tradein_value, d.check.final.tradein_value, d.check.final.affordable], [1600, 1200, true], 'the offer changes only after the driver agrees');
+    await assert.rejects(svc.proposeHandover(DRIVER, { at: tomorrow() }), /check your vehicle first/);
+    d = await svc.agreeCheck(DRIVER, d.check.decided_at);
+    assert.deepEqual([d.accepted.tradein_value, d.accepted.monthly, d.needs_check, d.driver.trade_in], [1200, d.check.final.monthly, false, true]);
+    await assert.rejects(svc.recordCheck(DEALER, requestId, found), /already agreed/);
+    await assert.rejects(svc.leaveDealer(DRIVER), /cannot stop/);
+    assert.equal((await svc.proposeHandover(DRIVER, { at: tomorrow() })).driver.stage, 'handover');
+  });
+
+  test(`${kind}: vehicle check: the driver keeps the vehicle and buys without a trade-in`, async () => {
+    const { svc, requestId } = await accepted();
+    const { check } = await svc.bookCheck(DRIVER, { at: tomorrow() });
+    await svc.confirmCheck(DEALER, requestId, check.at);
+    const keep = { result: 'keep', price: 5000, months: 36 };
+    await assert.rejects(svc.recordCheck(DEALER, requestId, keep), /reason/);
+    await assert.rejects(svc.recordCheck(DEALER, requestId, { ...keep, reason: 'other' }), /note/);
+    await svc.recordCheck(DEALER, requestId, { ...keep, months: 12, reason: 'condition' });
+    let d = await svc.driverView(DRIVER);
+    assert.equal(d.check.final.affordable, false);
+    await assert.rejects(svc.agreeCheck(DRIVER, d.check.decided_at), /safe limit/, 'the 30% limit counts again');
+    assert.equal((await svc.staffView()).requests[0].checking, true);
+
+    await svc.recordCheck(DEALER, requestId, { ...keep, reason: 'condition', note: ' Frame is bent ' });
+    d = await svc.driverView(DRIVER);
+    assert.deepEqual([d.check.note, d.check.final.tradein_value, d.check.final.cash_down], ['Frame is bent', 0, 1000]);
+    d = await svc.agreeCheck(DRIVER, d.check.decided_at);
+    assert.deepEqual([d.driver.trade_in, d.accepted.tradein_value, d.accepted.cash_down, d.needs_check], [false, 0, 1000, false]);
+    assert.equal((await svc.dealerView(DEALER)).requests[0].trade_in, false);
+    d = await svc.proposeHandover(DRIVER, { at: tomorrow() });
+    await svc.confirmHandover(DEALER, requestId, d.driver.handover_at);
+    assert.equal((await svc.completeHandover(DEALER, requestId)).requests[0].stage, 'completed');
+  });
+
+  test(`${kind}: vehicle check: the driver says no, and the other dealers' offers come back`, async () => {
+    const { svc, requestId } = await accepted();
+    const { check } = await svc.bookCheck(DRIVER, { at: tomorrow() });
+    await svc.confirmCheck(DEALER, requestId, check.at);
+    await svc.recordCheck(DEALER, requestId, { result: 'trade_in', price: 5000, tradeinValue: 900, months: 36 });
+    let d = await svc.leaveDealer(DRIVER);
+    assert.deepEqual([d.driver.stage, d.accepted, d.check, d.offers.map((o) => [o.dealer, o.status])], ['requested', null, null, [['Test Dealer B', 'sent']]]);
+    const seen = await svc.dealerView(DEALER);
+    assert.ok(!JSON.stringify(seen).includes('Dara') && !JSON.stringify(seen).includes(DRIVER), 'this dealer no longer sees who the driver is');
+    assert.equal(seen.requests[0].my_offer.left_by_driver, true);
+    await assert.rejects(svc.sendOffer(DEALER, { requestId, price: 4000, tradeinValue: 1600, months: 36 }), /stopped with you/);
+    await assert.rejects(svc.leaveDealer(DRIVER), /cannot stop/);
+
+    d = await svc.acceptOffer(DRIVER, d.offers[0].id);
+    assert.deepEqual([d.needs_check, d.check], [true, null], 'the next dealer checks the vehicle too');
+    d = await svc.leaveDealer(DRIVER);
+    assert.deepEqual([d.offers, d.all_declined], [[], true], 'a dealer the driver left does not come back');
+    assert.equal((await svc.cancelRequest(DRIVER)).driver.stage, 'new');
+  });
+
+  test(`${kind}: vehicle check: agreeing and stopping at the same moment leaves one of them`, async () => {
+    const { svc, requestId } = await accepted();
+    const { check } = await svc.bookCheck(DRIVER, { at: tomorrow() });
+    await svc.confirmCheck(DEALER, requestId, check.at);
+    await svc.recordCheck(DEALER, requestId, { result: 'trade_in', price: 5000, tradeinValue: 1500, months: 36 });
+    const { decided_at } = (await svc.driverView(DRIVER)).check;
+    const results = await Promise.allSettled([svc.agreeCheck(DRIVER, decided_at), svc.leaveDealer(DRIVER)]);
+    assert.deepEqual(results.map((r) => r.status).sort(), ['fulfilled', 'rejected']);
+  });
+
+  test(`${kind}: without a trade-in there is no vehicle check`, async () => {
+    const { svc } = await start();
+    await svc.cancelRequest(DRIVER);
+    await svc.setDetails(DRIVER, { tradeIn: false });
+    await svc.requestOffers(DRIVER, EV);
+    const { id } = (await svc.dealerView(DEALER)).requests.find((r) => r.status === 'open');
+    await svc.sendOffer(DEALER, { requestId: id, price: 5000, months: 36 });
+    let d = await svc.acceptOffer(DRIVER, (await svc.driverView(DRIVER)).offers[0].id);
+    assert.equal(d.needs_check, false);
+    await assert.rejects(svc.bookCheck(DRIVER, { at: tomorrow() }), /no vehicle check/);
+    assert.equal((await svc.proposeHandover(DRIVER, { at: tomorrow() })).driver.stage, 'handover');
   });
 }
 
@@ -497,12 +616,14 @@ test('database: browsers cannot read tables or accept offers', async () => {
   const { pg } = await localDatabase();
   for (const role of ['anon', 'authenticated']) {
     await pg.exec(`reset role; set role ${role}`);
-    for (const table of ['vehicle_types', 'dealers', 'drivers', 'requests', 'offers', 'events', 'driver_days', 'evs', 'energy_prices', 'products', 'comparisons', 'dealer_access', 'declines', 'payments']) {
+    for (const table of ['vehicle_types', 'dealers', 'drivers', 'requests', 'offers', 'events', 'driver_days', 'evs', 'energy_prices', 'products', 'comparisons', 'dealer_access', 'declines', 'payments', 'checks']) {
       await assert.rejects(pg.query(`select * from public.${table}`), /permission denied/, `${role} ${table}`);
     }
     await assert.rejects(pg.query("select public.ev360_accept_offer('a', 'b', 1, 1, 1)"), /permission denied/);
     await assert.rejects(pg.query("select public.ev360_complete_handover('a')"), /permission denied/);
     await assert.rejects(pg.query("select public.ev360_cancel_request('a')"), /permission denied/);
+    await assert.rejects(pg.query("select public.ev360_agree_check('a', 'b', now())"), /permission denied/);
+    await assert.rejects(pg.query("select public.ev360_leave_dealer('a')"), /permission denied/);
   }
 });
 

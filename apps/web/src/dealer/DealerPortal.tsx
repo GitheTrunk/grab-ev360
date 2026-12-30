@@ -3,9 +3,10 @@ import { api, dateTime, day, money, previewCost, type DealerRequest, type Dealer
 import { DECLINED } from '../driver/screens';
 import { useAction, useLive } from '../hooks';
 import { useT } from '../i18n';
+import { CheckStep } from './CheckStep';
 import { Button, Card, ErrorNote, Tag, TYPE_NAME, VehiclePhoto } from '../ui';
 
-const field = 'mt-1 min-h-11 w-full rounded-xl border border-line bg-white px-3 py-2 outline-none focus:border-brand focus:ring-1 focus:ring-brand';
+export const field = 'mt-1 min-h-11 w-full rounded-xl border border-line bg-white px-3 py-2 outline-none focus:border-brand focus:ring-1 focus:ring-brand';
 
 function OfferForm({ r, onDone }: { r: DealerRequest; onDone: (v: DealerView) => void }) {
   const t = useT();
@@ -123,21 +124,24 @@ function RequestCard({ r, onDone }: { r: DealerRequest; onDone: (v: DealerView) 
           <div className="text-sm text-mut">{t('Safe limit {cap}/day', { cap: money(r.cap, true) })} · {dateTime(r.created_at)}</div>
           {won && <div className="text-sm"><b>{r.driver}</b>{r.handover_at && ` · ${t('Handover')}: ${dateTime(r.handover_at)}`}</div>}
         </div>
-        {won ? <Tag>{t(r.stage === 'completed' ? 'Completed' : 'Won · driver accepted')}</Tag>
+        {won ? <Tag>{t(r.stage === 'completed' ? 'Completed' : r.needs_check ? 'Vehicle check' : 'Won · driver accepted')}</Tag>
           : r.declined ? <Tag tone="grey">{t('You declined')}</Tag>
           : r.status === 'cancelled' ? <Tag tone="grey">{t('Taken back by the driver')}</Tag>
           : r.status === 'closed' ? <Tag tone="grey">{t('Closed')}</Tag>
+          : r.my_offer?.left_by_driver ? <Tag tone="grey">{t('The driver stopped')}</Tag>
           : r.my_offer ? <Tag tone="blue">{t('Offer sent')}</Tag>
           : <Tag tone="sun">{t('New')}</Tag>}
       </div>
-      {won && r.stage === 'accepted' && <p className="mt-2 text-sm text-mut">{t('Waiting for the driver to propose a handover time.')}</p>}
+      {won && r.needs_check && <CheckStep r={r} busy={act.busy} confirm={() => run(() => api.confirmCheck(r.id, r.check!.at))} onDone={onDone} />}
+      {won && r.stage === 'accepted' && !r.needs_check && <p className="mt-2 text-sm text-mut">{t('Waiting for the driver to propose a handover time.')}</p>}
       {won && r.stage === 'handover' && r.handover_at && (r.handover_ok
         ? <Button className="mt-3" disabled={act.busy} onClick={() => run(() => api.completeHandover(r.id))}>{t(r.trade_in ? 'EV handed over and old vehicle received' : 'EV handed over')}</Button>
         : <Button className="mt-3" disabled={act.busy} onClick={() => run(() => api.confirmHandover(r.id, r.handover_at!))}>{t('Confirm this time')}</Button>)}
       <ErrorNote error={act.error && t(act.error)} />
       <Repayments r={r} busy={act.busy} record={(n) => run(() => api.recordPayment(r.id, n))} />
       {r.declined && <p className="mt-2 text-sm text-mut">{t(DECLINED[r.declined.reason])}{r.declined.note && `: ${r.declined.note}`}</p>}
-      {r.status === 'open' && !r.declined && (open === 'offer'
+      {r.my_offer?.left_by_driver && <p className="mt-2 text-sm text-mut">{t('The driver did not go on, and is choosing another dealer.')}</p>}
+      {r.status === 'open' && !r.declined && !r.my_offer?.left_by_driver && (open === 'offer'
         ? <OfferForm r={r} onDone={(next) => { onDone(next); setOpen(null); }} />
         : open === 'decline'
           ? <DeclineForm r={r} onDone={(next) => { onDone(next); setOpen(null); }} onClose={() => setOpen(null)} />

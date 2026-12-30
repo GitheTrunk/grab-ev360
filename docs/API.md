@@ -19,12 +19,17 @@ Driver routes need `Authorization: Bearer <token>` from `POST /session`; without
 | `POST /driver/request` | `{ evId, productId? }`, `productId` from that EV's `options` | DriverView |
 | `POST /driver/request/cancel` | | DriverView. Takes back the open request and its offers, so the driver can choose again. Only before accepting |
 | `POST /driver/offers/:offerId/accept` | | DriverView |
-| `POST /driver/handover` | `{ at }` | DriverView |
+| `POST /driver/check` | `{ at }` | DriverView. With a trade-in: the day the driver brings the old vehicle. May be changed until the dealer confirms |
+| `POST /driver/check/agree` | `{ decidedAt }`, the `check.decided_at` the driver saw | DriverView. The offer gets the final numbers. Refused above the safe limit |
+| `POST /driver/check/leave` | | DriverView. Stops with this dealer before agreeing. The request opens again with the other dealers' offers |
+| `POST /driver/handover` | `{ at }` | DriverView. With a trade-in only after `check/agree` |
 | `POST /session/sign-in` | `{ role: "dealer" \| "staff", code?, password }` | `{ token }`, valid for 8 hours. 401 when wrong, 429 after 5 wrong tries in a minute |
 | `GET /dealer` | | DealerView |
 | `POST /dealer/offers` | `{ requestId, price, tradeinValue, months }` | DealerView. A second offer replaces the first. `months` must be one of the request's `terms` |
 | `POST /dealer/requests/:requestId/decline` | `{ reason, note? }`, reason `stock`, `condition`, `papers`, `loan` or `other` (then the note is needed) | DealerView. Final for this request, and takes back an offer already sent |
 | `POST /dealer/requests/:requestId/payments` | `{ n }`, the next payment's number | DealerView. Records that the dealer received it; no money moves |
+| `POST /dealer/requests/:requestId/check/confirm` | `{ at }`, the time the dealer saw | DealerView |
+| `POST /dealer/requests/:requestId/check` | `{ result: "trade_in" \| "keep", price, tradeinValue, months, reason?, note? }`. `keep` needs a reason: `condition`, `papers` or `other` (then the note is needed) | DealerView. The price can only go down. May be changed until the driver agrees |
 | `POST /dealer/requests/:requestId/confirm` | `{ at }`, the time the dealer saw | DealerView |
 | `POST /dealer/requests/:requestId/complete` | | DealerView. Takes one EV out of stock |
 | `GET /staff` | | StaffView |
@@ -43,6 +48,7 @@ In DriverView:
 - `plan` is an estimate. It is `null` when no product is open to the driver; `reason` is then `no_product`, `earnings` or `months_driving`, and `need` is the amount or number of months required. When a plan exists but nothing fits, `fits` is false and `short_by` says how much lower the price must be.
 - `options` holds one plan per down payment the driver may choose, largest first. `locked` lists the down payments they do not qualify for yet, with what each asks. `needs_approval` means a finance partner has to agree.
 - `declines` lists the dealers who said no, with the reason. `all_declined` is true when nobody is left to answer.
+- `needs_check` is true while the old vehicle still has to be checked. `check` holds the time, the result and `final`: what the offer becomes when the driver agrees.
 - `my_ev` holds the repayments once the EV is handed over: what is paid and left, the next payment, and the payments around it.
 - `ev` is the EV the driver asked for, with the comparison they saw at that moment, or `null` before asking.
 - Each offer has `months_needed`, the shortest term of the request that keeps it within the limit, or `null`.
@@ -72,11 +78,12 @@ The proposal for tasks A2 to A5, so web work can start before the API is ready. 
 ## Steps of a request
 
 ```
-new ──> requested ──> accepted ──> handover proposed ──> handover confirmed ──> completed
+new ──> requested ──> accepted ──> vehicle check ──> handover proposed ──> handover confirmed ──> completed
 ```
 
+- **Vehicle check**, only with a trade-in; the stage stays `accepted` and `needs_check` is true. The driver books a day, the dealer confirms it and records the result: trade in at a final value, or the driver keeps the vehicle and buys without a trade-in. The driver then agrees, or stops with this dealer and chooses again. Until they agree, the offer keeps its estimated numbers.
 - The driver may propose another time until the dealer confirms (`handover_ok`). The dealer can complete only a confirmed handover (`stage: "completed"`).
-- Not built yet (A4): the dealer suggesting another time, and cancelling after an offer is accepted. Before that the driver can take the request back, and a dealer can decline, which withdraws their offer.
+- Not built yet (A4): the dealer suggesting another time, and cancelling once the vehicle check is agreed (or, without a trade-in, once an offer is accepted). Before that the driver can take the request back, and a dealer can decline, which withdraws their offer.
 - Cancelling will be possible at every step before `completed` and will need a reason. The driver then starts again at `new`.
 - Only `completed` counts as a switch to an EV.
 

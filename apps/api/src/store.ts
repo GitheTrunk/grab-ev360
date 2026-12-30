@@ -1,6 +1,6 @@
 import { createClient, type SupabaseClient } from '@supabase/supabase-js';
 import { devData } from './dev-data.js';
-import type { Db, Offer, Table } from './types.js';
+import type { Check, Db, Offer, Table } from './types.js';
 
 export const STORE = Symbol('STORE');
 
@@ -15,6 +15,9 @@ export type CompleteResult = 'ok' | 'early' | 'no_stock';
 /** ok: the driver can choose again. late: nothing to cancel, or an offer was accepted meanwhile. */
 export type CancelResult = 'ok' | 'late';
 
+/** ok: the offer has the final numbers. changed: the dealer changed the result meanwhile. late: nothing to agree to. */
+export type AgreeResult = 'ok' | 'changed' | 'late';
+
 export interface Store {
   all<T extends Table>(table: T): Promise<Db[T]>;
   insert<T extends Table>(table: T, row: Row<T>): Promise<Row<T>>;
@@ -26,6 +29,10 @@ export interface Store {
   complete(offer: Offer): Promise<CompleteResult>;
   /** Takes back the driver's open request and its offers, all or nothing. */
   cancel(driverId: string): Promise<CancelResult>;
+  /** The driver agrees to the result of the vehicle check, all or nothing. */
+  agree(driverId: string, check: Check): Promise<AgreeResult>;
+  /** The driver stops with the dealer they chose, before agreeing. The request opens again, with the other dealers' offers. */
+  leave(driverId: string): Promise<CancelResult>;
 }
 
 /** Keeps test data in memory. It starts fresh every time the API restarts. */
@@ -76,10 +83,39 @@ export class MemoryStore implements Store {
     driver.stage = 'new';
     return 'ok';
   }
+  async agree(driverId: string, check: Check): Promise<AgreeResult> {
+    const driver = this.db.drivers.find((d) => d.id === driverId && d.offer_id === check.id && d.stage === 'accepted');
+    const now = this.db.checks.find((c) => c.id === check.id);
+    if (!driver || !now?.result || now.agreed) return 'late';
+    if (now.decided_at !== check.decided_at) return 'changed';
+    const offer = this.db.offers.find((o) => o.id === check.id)!;
+    Object.assign(offer, { price: now.price, tradein_value: now.tradein_value, months: now.months });
+    if (now.result === 'keep') {
+      offer.vehicle_loan = 0;
+      Object.assign(this.db.requests.find((r) => r.id === offer.request_id)!, { trade_in: false, vehicle_loan: 0 });
+      driver.trade_in = false;
+    }
+    now.agreed = true;
+    return 'ok';
+  }
+  async leave(driverId: string): Promise<CancelResult> {
+    const driver = this.db.drivers.find((d) => d.id === driverId);
+    const offer = this.db.offers.find((o) => o.id === driver?.offer_id);
+    const request = this.db.requests.find((r) => r.id === offer?.request_id);
+    if (!driver || !offer || driver.stage !== 'accepted' || !request?.trade_in || this.db.checks.some((c) => c.id === offer.id && c.agreed)) return 'late';
+    Object.assign(offer, { status: 'declined', left_by_driver: true });
+    for (const o of this.db.offers) {
+      const said_no = this.db.declines.some((x) => x.request_id === o.request_id && x.dealer_id === o.dealer_id);
+      if (o.request_id === request.id && o.status === 'declined' && !o.left_by_driver && !said_no) o.status = 'sent';
+    }
+    Object.assign(driver, { stage: 'requested', offer_id: null });
+    request.status = 'open';
+    return 'ok';
+  }
 }
 
 const PAGE = 1000; // Supabase returns at most this many rows at a time.
-const SCHEMA_VERSION = 5; // Goes up with a migration the API cannot work without.
+const SCHEMA_VERSION = 6; // Goes up with a migration the API cannot work without.
 
 /** The real database: supabase/migrations/. Uses the secret key, so only the API may use it. */
 export class SupabaseStore implements Store {
@@ -127,6 +163,16 @@ export class SupabaseStore implements Store {
   async cancel(driverId: string) {
     const { data, error } = await this.sb.rpc('ev360_cancel_request', { p_driver: driverId });
     if (error) throw new Error(`Cancelling a request failed: ${error.message}`);
+    return data as CancelResult;
+  }
+  async agree(driverId: string, check: Check) {
+    const { data, error } = await this.sb.rpc('ev360_agree_check', { p_driver: driverId, p_offer: check.id, p_decided_at: check.decided_at });
+    if (error) throw new Error(`Agreeing to a vehicle check failed: ${error.message}`);
+    return data as AgreeResult;
+  }
+  async leave(driverId: string) {
+    const { data, error } = await this.sb.rpc('ev360_leave_dealer', { p_driver: driverId });
+    if (error) throw new Error(`Leaving a dealer failed: ${error.message}`);
     return data as CancelResult;
   }
 }

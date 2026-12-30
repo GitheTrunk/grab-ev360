@@ -12,12 +12,12 @@ export interface ScreenProps {
   pickEv: (id: string) => void;
   productId: string | null;
   pickProduct: (id: string) => void;
-  go: (step: 'savings' | 'offers' | 'handover') => void;
+  go: (step: 'savings' | 'offers' | 'check' | 'handover') => void;
   act: (fn: () => Promise<DriverView>) => Promise<void>;
 }
 
 /** The page body, with the main buttons held at the bottom as in the design. */
-function Screen({ children, actions }: { children: ReactNode; actions?: ReactNode }) {
+export function Screen({ children, actions }: { children: ReactNode; actions?: ReactNode }) {
   const t = useT();
   return (
     <>
@@ -29,7 +29,7 @@ function Screen({ children, actions }: { children: ReactNode; actions?: ReactNod
   );
 }
 
-const Title = ({ children }: { children: ReactNode }) => <h1 className="text-2xl leading-8 font-bold tracking-tight">{children}</h1>;
+export const Title = ({ children }: { children: ReactNode }) => <h1 className="text-2xl leading-8 font-bold tracking-tight">{children}</h1>;
 
 function Steps({ n, label }: { n: number; label: string }) {
   const t = useT();
@@ -315,7 +315,7 @@ export function Offers({ v, busy, act, go }: ScreenProps) {
   const [sure, setSure] = useState(false);
   const best = v.offers[0];
   return (
-    <Screen actions={v.accepted ? <Button onClick={() => go('handover')}>{t('Continue')}</Button> : undefined}>
+    <Screen actions={v.accepted ? <Button onClick={() => go(v.needs_check ? 'check' : 'handover')}>{t('Continue')}</Button> : undefined}>
       <Title>
         {v.all_declined ? t('No dealer can help with this request') : best ? !v.driver.trade_in ? t('{dealer} sent you an offer', { dealer: (v.accepted ?? best).dealer }) : t('{dealer} offers {value} for your {vehicle}', { dealer: (v.accepted ?? best).dealer, value: money((v.accepted ?? best).tradein_value), vehicle: v.driver.old_vehicle })
           : t('Waiting for dealers. Their offers will appear here.')}
@@ -369,7 +369,7 @@ export function Offers({ v, busy, act, go }: ScreenProps) {
           {!v.accepted && o.affordable && <Button disabled={busy} onClick={() => act(() => api.acceptOffer(o.id))}>{t('Accept offer')}</Button>}
         </div>
       ))}
-      {v.offers.length > 0 && !v.accepted && v.driver.trade_in && <p className="text-xs text-mut">{t('The dealer confirms the final trade-in value after checking your vehicle.')}</p>}
+      {v.offers.length > 0 && !v.accepted && v.driver.trade_in && <p className="text-xs text-mut">{t('This trade-in value is an estimate. After you accept, you book a day for the dealer to check your vehicle, and you agree to the final numbers.')}</p>}
       {!v.accepted && (v.all_declined
         ? <Button disabled={busy} onClick={() => act(() => api.cancelRequest())}>{t('Choose another EV')}</Button>
         : sure
@@ -386,7 +386,7 @@ export function Offers({ v, busy, act, go }: ScreenProps) {
 }
 
 /** A moment as the date field wants it, in the phone's own time. */
-function localTime(days = 0, hour?: number) {
+export function localTime(days = 0, hour?: number) {
   const d = new Date();
   d.setDate(d.getDate() + days);
   if (hour !== undefined) d.setHours(hour, 0, 0, 0);
@@ -423,6 +423,7 @@ export function Handover({ v, busy, act }: ScreenProps) {
           <label className="block text-sm font-semibold">{t('Pick a handover time')}
             <input type="datetime-local" required min={localTime()} value={at} onChange={(e) => setAt(e.target.value)} className="mt-1 min-h-11 w-full rounded-xl border border-line bg-white px-3 py-2 text-base font-normal" />
           </label>
+          {v.check?.agreed && <p className="text-sm text-mut">{t('It can be today, if the dealer agrees.')}</p>}
           <Button disabled={!at || busy}>{busy ? t('Sending…') : t('Send to the dealer')}</Button>
         </form>
       )}

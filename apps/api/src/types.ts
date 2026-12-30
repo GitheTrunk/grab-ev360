@@ -134,7 +134,23 @@ export interface Offer extends Terms {
   tradein_value: number;
   months: number;
   status: 'sent' | 'accepted' | 'declined';
+  left_by_driver: boolean; // the driver had accepted it, and stopped before agreeing to the vehicle check
   created_at: string;
+}
+
+/** The dealer looks at the old vehicle before the handover. The final numbers are here until the driver agrees; then the offer gets them. */
+export interface Check {
+  id: string; // the accepted offer's id
+  at: string; // ISO time the driver proposed
+  ok: boolean; // the dealer agreed to that time
+  result: 'trade_in' | 'keep' | null; // null: not checked yet. keep: the driver keeps the old vehicle
+  price: number | null;
+  tradein_value: number | null; // 0 when the driver keeps the vehicle
+  months: number | null;
+  reason: 'condition' | 'papers' | 'other' | null; // why the dealer does not take it
+  note: string;
+  decided_at: string | null;
+  agreed: boolean;
 }
 
 /** The fuel and EV cost a driver saw when asking for offers, with the prices used. Never changed afterwards. */
@@ -194,6 +210,7 @@ export interface Db {
   dealer_access: DealerAccess[];
   declines: Decline[];
   payments: Payment[];
+  checks: Check[];
 }
 
 export type Table = keyof Db;
