@@ -22,6 +22,7 @@ do $test$ begin
 
 update public.drivers set stage = 'new', offer_id = null, handover_at = null, handover_ok = false where id like 'drv\\_test\\_%';
 delete from public.checks where id in (select id from public.offers where driver_id like 'drv\\_test\\_%' or dealer_id like 'dlr\\_test\\_%');
+delete from public.trials where driver_id like 'drv\\_test\\_%' or dealer_id like 'dlr\\_test\\_%';
 delete from public.payments where offer_id in (select id from public.offers where driver_id like 'drv\\_test\\_%' or dealer_id like 'dlr\\_test\\_%');
 delete from public.declines where dealer_id like 'dlr\\_test\\_%' or request_id in (select id from public.requests where driver_id like 'drv\\_test\\_%');
 delete from public.offers where driver_id like 'drv\\_test\\_%' or dealer_id like 'dlr\\_test\\_%';

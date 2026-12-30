@@ -787,3 +787,130 @@ test('rules: payments fall on the right calendar day in Cambodia', () => {
   assert.deepEqual([1, 2, 3, 12].map((n) => dueOn(evening, n)), ['2027-02-28', '2027-03-31', '2027-04-30', '2028-01-31']);
   assert.equal(dueOn('2027-01-31T18:00:00.000Z', 1), '2027-03-01', 'already 1 February there');
 });
+
+for (const [kind, newStore] of Object.entries(stores)) {
+  const inDays = (n) => new Date(Date.now() + 7 * 3600_000 + n * 86_400_000).toISOString().slice(0, 10);
+
+  test(`${kind}: free trial: book → one dealer confirms → finish`, async () => {
+    const store = await newStore();
+    const svc = new Ev360Service(store);
+    for (const day of [inDays(0), inDays(31), '2027-02-31', 'soon', undefined]) await assert.rejects(svc.bookTrial(DRIVER, { evId: EV, day }), /Pick a day/);
+    await assert.rejects(svc.bookTrial(DRIVER, { evId: 'nope', day: inDays(1) }), /Choose an EV/);
+    await assert.rejects(svc.bookTrial(DRIVER, { evId: 'ev_test_3w_d', day: inDays(1) }), /out of stock/);
+
+    // Two taps at the same moment make one trial.
+    const taps = await Promise.allSettled([1, 2].map(() => svc.bookTrial(DRIVER, { evId: EV, day: inDays(1) })));
+    assert.deepEqual(taps.map((x) => x.status).sort(), ['fulfilled', 'rejected']);
+    assert.equal((await store.all('trials')).length, 1);
+    let d = await svc.driverView(DRIVER);
+    assert.deepEqual([d.trial.status, d.trial.code, d.trial.dealer, d.trial.end_day], ['requested', null, null, inDays(8)]);
+
+    const id = d.trial.id;
+    assert.deepEqual((await svc.dealerView('dlr_test_c')).trials, [], 'only dealers who sell this type');
+    await assert.rejects(svc.moveTrial('dlr_test_c', id, 'confirm'), /not found/);
+    await assert.rejects(svc.moveTrial(DEALER, id, 'finish'), /has changed/);
+    // Two dealers at once: one gets it.
+    const both = await Promise.allSettled([DEALER, OTHER].map((x) => svc.moveTrial(x, id, 'confirm')));
+    assert.equal(both.filter((x) => x.status === 'fulfilled').length, 1);
+    const [winner, loser] = both[0].status === 'fulfilled' ? [DEALER, OTHER] : [OTHER, DEALER];
+    d = await svc.driverView(DRIVER);
+    assert.match(d.trial.code, /^\d{4}$/);
+    assert.equal((await svc.dealerView(winner)).trials[0].code, d.trial.code, 'both sides see the same code');
+    assert.deepEqual((await svc.dealerView(loser)).trials, []);
+    await assert.rejects(svc.moveTrial(loser, id, 'cancel'), /not found/);
+
+    await assert.rejects(svc.moveTrial(winner, id, 'finish'), /not started/);
+    await store.update('trials', id, { start_day: inDays(0) });
+    await svc.moveTrial(winner, id, 'finish');
+    d = await svc.driverView(DRIVER);
+    assert.deepEqual([d.trial.status, d.trial.code, d.tried], ['finished', null, [EV]]);
+    await assert.rejects(svc.bookTrial(DRIVER, { evId: EV, day: inDays(2) }), /already tried/);
+    assert.equal((await svc.requestOffers(DRIVER, EV)).driver.stage, 'requested', 'a trial does not get in the way of buying');
+  });
+
+  test(`${kind}: free trial: privacy, cancelling and free EVs`, async () => {
+    const store = await newStore();
+    const svc = new Ev360Service(store);
+    await svc.bookTrial(DRIVER, { evId: EV, day: inDays(3) });
+    const { name } = (await store.all('drivers')).find((x) => x.id === DRIVER);
+    const seen = async () => JSON.stringify((await svc.dealerView(DEALER)).trials);
+    const secret = new RegExp(`"driver|"earn|${name}|drv_test_1"`);
+    assert.doesNotMatch(await seen(), secret);
+    const id = (await svc.driverView(DRIVER)).trial.id;
+    assert.doesNotMatch(id.replace(DRIVER, ''), /drv/);
+    await svc.moveTrial(DEALER, id, 'confirm');
+    assert.doesNotMatch(await seen(), secret, 'also after confirming: the code is enough');
+
+    await svc.moveTrial(DEALER, id, 'cancel');
+    assert.equal((await svc.driverView(DRIVER)).trial.status, 'cancelled', 'the driver is told');
+    await svc.bookTrial(DRIVER, { evId: EV, day: inDays(3) });
+    assert.equal((await svc.cancelTrial(DRIVER)).trial, null);
+    await assert.rejects(svc.cancelTrial(DRIVER), /no trial/);
+
+    await store.update('evs', EV, { stock: 1 });
+    await svc.bookTrial(DRIVER, { evId: EV, day: inDays(3) });
+    await svc.moveTrial(DEALER, (await svc.driverView(DRIVER)).trial.id, 'confirm');
+    await svc.bookTrial('drv_test_3', { evId: EV, day: inDays(3) });
+    await assert.rejects(svc.moveTrial(DEALER, (await svc.driverView('drv_test_3')).trial.id, 'confirm'), /No EV of this model is free/);
+  });
+}
+
+test('EV Assistant: answers in both languages from our own data, and never guesses', async () => {
+  const svc = new Ev360Service(new MemoryStore());
+  const ask = async (question, lang = 'en') => svc.ask('drv_test_3', { question, lang });
+  const about = {
+    saving: ['will i save money compared to petrol', 'តើខ្ញុំសន្សំបានប៉ុន្មាន'], plan: ['How much is it per month?', 'ត្រូវបង់ប៉ុន្មានក្នុងមួយខែ'], limit: ['why is there a limit', 'កម្រិត ៣០% ជាអ្វី'],
+    interest: ['what interest rate do you charge', 'ការប្រាក់ប៉ុន្មានភាគរយ'], down: ['do i need a deposit', 'ត្រូវការប្រាក់កក់ទេ'], tradein: ['can i exchange my old tuk-tuk', 'ខ្ញុំចង់ប្តូរកង់បីចាស់'],
+    oldloan: ['I still owe money on it', 'ខ្ញុំនៅជំពាក់ធនាគារ'], range: ['how far does it go', 'បើកបានឆ្ងាយប៉ុណ្ណា'], chargecost: ['electricity price?', 'ថ្លៃសាកថ្មប៉ុន្មាន'],
+    chargeplace: ['where can I charge it', 'កន្លែងសាកថ្មនៅឯណា'], battery: ['how long does the battery last', 'ថ្មប្រើបានយូរទេ'], trial: ['can I try it before buying', 'អាចសាកល្បងបានទេ'],
+    privacy: ['can the dealer see my phone number', 'អ្នកលក់ឃើញលេខទូរស័ព្ទខ្ញុំទេ'], late: ['what if I cannot pay one month late', 'បើខ្ញុំបង់យឺត'], who: ['is this official', 'នេះផ្លូវការទេ'],
+  };
+  for (const [topic, [en, km]] of Object.entries(about)) {
+    assert.equal((await ask(en)).topic, topic, en);
+    assert.equal((await ask(km, 'km')).topic, topic, km);
+  }
+  const { TOPICS } = await import('../dist/assistant.js');
+  for (const t of TOPICS) for (const lang of ['en', 'km']) {
+    const r = await ask(t.q[lang], lang);
+    assert.equal(r.topic, t.id, 'each listed question finds its own answer');
+    assert.doesNotMatch(r.answer, /undefined|NaN|null/);
+    if (lang === 'km') assert.match(r.answer, /[\u1780-\u17ff]/);
+  }
+  for (const q of ['what is the weather', 'who won the football', '???', 'តើថ្ងៃនេះភ្លៀងទេ']) assert.deepEqual([(await ask(q)).known, (await ask(q)).topic], [false, null], q);
+  await assert.rejects(ask('  '), /Write a question/);
+  await assert.rejects(ask('x'.repeat(301)), /300 characters/);
+  // The numbers are the live ones.
+  const v = await svc.driverView('drv_test_3');
+  assert.ok((await ask('How much would I pay each month?')).answer.includes('$'));
+  assert.ok((await ask('How much can I save with an EV?')).answer.includes(String(v.evs[0].savings.save_month)) );
+  await svc.editProduct('prd_test_standard', { fee_pct: 12 });
+  assert.match((await ask('How much is the interest?')).answer, /1% or 1\.5% a month/);
+});
+
+test('EV Assistant: an AI model may only word our own texts, and never sees the driver', async () => {
+  const svc = new Ev360Service(new MemoryStore());
+  const sent = [];
+  let reply = 'A trial is free for 7 days.';
+  const real = globalThis.fetch;
+  Object.assign(process.env, { ASSISTANT_URL: 'http://ai.test/v1/', ASSISTANT_MODEL: 'm', ASSISTANT_KEY: 'k' });
+  globalThis.fetch = async (url, init) => { sent.push([url, init.body]); if (reply === null) throw new Error('down'); return new Response(JSON.stringify({ choices: [{ message: { content: reply } }] })); };
+  const warn = console.warn; console.warn = () => {};
+  try {
+    const ask = (question) => svc.ask(DRIVER, { question, lang: 'en' });
+    assert.deepEqual([(await ask('may I borrow one for some days')).answer, sent[0][0]], [reply, 'http://ai.test/v1/chat/completions']);
+    const { driver } = await svc.driverView(DRIVER);
+    assert.ok(!sent[0][1].includes(driver.name) && !sent[0][1].includes(DRIVER));
+    const n = sent.length;
+    await ask('How much would I pay each month?');
+    assert.equal(sent.length, n, "questions about the driver's own numbers stay here");
+    for (reply of ['The trial is free for 99 days.', 'UNKNOWN', '', null]) {
+      const r = await ask('may I borrow one for some days');
+      assert.deepEqual([r.ai, r.topic], [false, 'trial'], `falls back to our text after: ${reply}`);
+    }
+    reply = 'UNKNOWN';
+    assert.equal((await ask('what is the weather')).known, false);
+  } finally {
+    globalThis.fetch = real; console.warn = warn;
+    for (const k of ['ASSISTANT_URL', 'ASSISTANT_MODEL', 'ASSISTANT_KEY']) delete process.env[k];
+  }
+});

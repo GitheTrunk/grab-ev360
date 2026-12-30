@@ -2,6 +2,7 @@ import { useState, type ReactNode } from 'react';
 import { api, dateTime, money } from '../api';
 import { useT } from '../i18n';
 import { Button, Card, cx, Row, Tag, VehiclePhoto } from '../ui';
+import { TrialStatus } from './Trial';
 import { DECLINED, localTime, Screen, Title, type ScreenProps } from './screens';
 
 const HOUR = 3_600_000;
@@ -94,6 +95,7 @@ export function VehicleCheck({ v, busy, act }: ScreenProps) {
 
   return (
     <Screen>
+      {(v.trial?.status === 'requested' || v.trial?.status === 'confirmed') && <TrialStatus v={v} busy={busy} act={act} />}
       <Title>{t(c?.ok ? 'Bring your vehicle to the dealer' : 'Book your vehicle check')}</Title>
       <VehiclePhoto type={d.type} ev={false} label={d.old_vehicle} />
       <p>{t('{dealer} looks at your {vehicle} and then confirms the trade-in, or tells you why you keep it. You decide after that.', { dealer: o.dealer, vehicle: d.old_vehicle })}</p>

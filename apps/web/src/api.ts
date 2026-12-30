@@ -41,7 +41,13 @@ export interface EvChoice {
   plan: Plan | null; reason: 'no_product' | 'earnings' | 'months_driving' | null; need: number | null;
   options: Plan[]; locked: { min_down_pct: number; min_earn_month: number; min_months_driving: number }[];
 }
+export type TrialStatus = 'requested' | 'confirmed' | 'finished' | 'cancelled';
+interface TrialBase { id: string; model: string; type: VType; start_day: string; end_day: string; status: TrialStatus; code: string | null }
+export interface DriverTrial extends TrialBase { ev_id: string; dealer: string | null; area: string | null }
+export interface DealerTrial extends TrialBase { started: boolean }
+export interface Answer { answer: string; topic: string | null; known: boolean; ai: boolean; suggestions: string[] }
 export interface DriverView {
+  trial: DriverTrial | null; tried: string[];
   driver: Driver; usage: { days: number; trips_day: number; km_day: number } | null;
   evs: EvChoice[]; ev: EvChoice | null; share_pct: number; cap: number; offers: DriverOffer[]; accepted: DriverOffer | null;
   declines: { dealer: string; reason: DeclineReason; note: string }[]; all_declined: boolean; my_ev: Repayments | null;
@@ -57,7 +63,7 @@ export interface DealerRequest extends Terms {
   driver: string | null; stage: Stage | null; handover_at: string | null; handover_ok: boolean;
   declined: { reason: DeclineReason; note: string } | null; repayments: Repayments | null;
 }
-export interface DealerView { dealer: { id: string; name: string; area: string; types: VType[] }; requests: DealerRequest[] }
+export interface DealerView { dealer: { id: string; name: string; area: string; types: VType[] }; trials: DealerTrial[]; requests: DealerRequest[] }
 export interface Product {
   id: string; name: string; types: VType[]; terms: number[]; min_down_pct: number; fee_pct: number;
   min_earn_month: number; min_months_driving: number; share_pct: number; needs_approval: boolean; active: boolean;
@@ -120,6 +126,9 @@ export const api = {
   setDetails: (data: { tradeIn?: boolean; vehicleLoan?: number; perDay?: number }) => call<DriverView>('/driver/details', asDriver(data)),
   requestOffers: (evId: string, productId?: string) => call<DriverView>('/driver/request', asDriver({ evId, productId })),
   cancelRequest: () => call<DriverView>('/driver/request/cancel', asDriver({})),
+  bookTrial: (evId: string, day: string) => call<DriverView>('/driver/trial', asDriver({ evId, day })),
+  cancelTrial: () => call<DriverView>('/driver/trial/cancel', asDriver({})),
+  ask: (question: string, lang: 'en' | 'km') => call<Answer>('/driver/ask', asDriver({ question, lang })),
   acceptOffer: (offerId: string) => call<DriverView>(`/driver/offers/${offerId}/accept`, asDriver({})),
   bookCheck: (at: string) => call<DriverView>('/driver/check', asDriver({ at })),
   agreeCheck: (decidedAt: string) => call<DriverView>('/driver/check/agree', asDriver({ decidedAt })),
@@ -133,6 +142,7 @@ export const api = {
   confirmCheck: (requestId: string, at: string) => as<DealerView>('dealer', `/dealer/requests/${requestId}/check/confirm`, 'POST', { at }),
   recordCheck: (requestId: string, data: { result: 'trade_in' | 'keep'; price: number; tradeinValue: number; months: number; reason?: CheckReason; note?: string }) =>
     as<DealerView>('dealer', `/dealer/requests/${requestId}/check`, 'POST', data),
+  moveTrial: (id: string, step: 'confirm' | 'finish' | 'cancel') => as<DealerView>('dealer', `/dealer/trials/${id}/${step}`, 'POST'),
   declineRequest: (requestId: string, data: { reason: DeclineReason; note: string }) => as<DealerView>('dealer', `/dealer/requests/${requestId}/decline`, 'POST', data),
   recordPayment: (requestId: string, n: number) => as<DealerView>('dealer', `/dealer/requests/${requestId}/payments`, 'POST', { n }),
   cancelVisit: (requestId: string, at: string) => as<DealerView>('dealer', `/dealer/requests/${requestId}/visit/cancel`, 'POST', { at }),

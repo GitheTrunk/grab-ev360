@@ -1,10 +1,11 @@
 import { BadRequestException, Inject, Injectable, NotFoundException, UnauthorizedException } from '@nestjs/common';
-import { randomUUID } from 'node:crypto';
+import { randomInt, randomUUID } from 'node:crypto';
+import { answer, type Facts } from './assistant.js';
 import { balance, bestPlan, cashDown, dailyPayment, dayInCambodia, dueOn, isAffordable, monthlyPayment, monthsToAfford, planOptions, SAFE_PCT, safeLimit, totalFee, tradeinByYear, tradeinCredit, WORK_DAYS_PER_MONTH, freeStock, heldCount, visitTimes } from './rules.js';
 import { checkPassword, GuessGuard, hashPassword, LOCAL_PASSWORD, makePassword, production, sameText, staffPassword, staffVersion } from './passwords.js';
 import { sessionFrom, signedIn } from './session.js';
 import { STORE, type Store } from './store.js';
-import type { Check, DeclineReason, Driver, Ev, EventRow, Offer, Payment, RepaymentProduct, VType } from './types.js';
+import type { Check, DeclineReason, Driver, Ev, EventRow, Offer, Payment, RepaymentProduct, Trial, VType } from './types.js';
 
 const id = (prefix: string) => `${prefix}_${randomUUID()}`;
 const now = () => new Date().toISOString();
@@ -28,6 +29,13 @@ const TYPES: VType[] = ['2W', '3W', '4W'];
 
 /** What a payment means for the driver, worked out the same way everywhere. */
 const cost = (o: Offer) => ({ daily: dailyPayment(o), monthly: monthlyPayment(o), cash_down: cashDown(o), balance: balance(o), total_fee: totalFee(o) });
+
+export const TRIAL_DAYS = 7;
+const TRIAL_AHEAD = 30; // a trial starts within this many days
+const DAY = 86_400_000;
+/** The day `n` days after a calendar day. */
+const plusDays = (ymd: string, n: number) => new Date(Date.parse(`${ymd}T00:00:00Z`) + n * DAY).toISOString().slice(0, 10);
+const trialOn = (x: Trial) => x.status === 'requested' || x.status === 'confirmed';
 
 const DECLINE_REASONS: DeclineReason[] = ['stock', 'condition', 'papers', 'loan', 'other'];
 
@@ -238,7 +246,8 @@ export class Ev360Service {
 
   async driverView(driverId: string) {
     const d = await this.driver(driverId);
-    const [checks, dealers, declines, payments, offers, requests, comparisons, { usage, choices }] = await Promise.all([
+    const [trials, checks, dealers, declines, payments, offers, requests, comparisons, { usage, choices }] = await Promise.all([
+      this.store.all('trials'),
       this.store.all('checks'),
       this.store.all('dealers'),
       this.store.all('declines'),
@@ -278,8 +287,20 @@ export class Ev360Service {
     const said_no = declines.filter((x) => x.request_id === request?.id).map((x) => ({ dealer: dealerName(x.dealer_id), reason: x.reason, note: x.note }));
     const needs_check = needsCheck(d.stage, !!request?.trade_in, check);
     const gone = said_no.length + left.length; // dealers who no longer answer
+    const myTrials = trials.filter((x) => x.driver_id === d.id).sort(newestFirst);
+    const latest = myTrials[0];
+    const lender = latest && dealers.find((x) => x.id === latest.dealer_id);
     return {
       driver: d,
+      // The latest trial, unless the driver took it back themselves.
+      trial: latest && latest.cancelled_by !== 'driver'
+        ? {
+            id: latest.id, ev_id: latest.ev_id, model: choices.find((e) => e.id === latest.ev_id)?.model ?? '', type: choices.find((e) => e.id === latest.ev_id)?.type ?? d.type,
+            start_day: latest.start_day, end_day: plusDays(latest.start_day, TRIAL_DAYS), status: latest.status,
+            code: latest.status === 'confirmed' ? latest.code : null, dealer: lender?.name ?? null, area: lender?.area ?? null,
+          }
+        : null,
+      tried: myTrials.filter((x) => x.status === 'finished').map((x) => x.ev_id),
       usage,
       evs,
       // The EV they asked for, with the comparison they saw at that moment.
@@ -305,6 +326,87 @@ export class Ev360Service {
       all_declined: d.stage === 'requested' && gone > 0 && gone >= dealers.filter((x) => x.types.includes(request!.type)).length,
       my_ev: accepted && d.stage === 'completed' && d.completed_at ? repayments(accepted, d.completed_at, payments) : null,
     };
+  }
+
+  // ---------- Free trial ----------
+
+  /** Asks to try one EV for a week. The first dealer to confirm lends it. It does not oblige the driver to anything. */
+  async bookTrial(driverId: string, body: { evId?: unknown; day?: unknown }) {
+    const d = await this.driver(driverId);
+    if (d.stage !== 'new' && d.stage !== 'requested') throw new BadRequestException('You have already chosen an EV');
+    const [evs, offers] = await Promise.all([this.store.all('evs'), this.store.all('offers')]);
+    const ev = evs.find((e) => e.id === body.evId);
+    if (!ev) throw new NotFoundException('Choose an EV first');
+    if (freeStock(ev, offers) < 1) throw new BadRequestException('This EV is out of stock. Choose another one');
+    const today = dayInCambodia(Date.now());
+    const day = typeof body.day === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(body.day) && !Number.isNaN(Date.parse(body.day)) && plusDays(body.day, 0) === body.day ? body.day : '';
+    if (!day || day <= today || day > plusDays(today, TRIAL_AHEAD)) throw new BadRequestException('Pick a day from tomorrow, within 30 days');
+    const mine = (await this.store.all('trials')).filter((x) => x.driver_id === d.id);
+    if (mine.some(trialOn)) throw new BadRequestException('You already have a trial');
+    if (mine.some((x) => x.ev_id === ev.id && x.status === 'finished')) throw new BadRequestException('You have already tried this EV');
+    // The number makes the id the same for two taps at once, so only one is saved.
+    const trialId = `trl_${d.id}_${mine.length + 1}`;
+    try {
+      await this.store.insert('trials', {
+        id: trialId, driver_id: d.id, ev_id: ev.id, start_day: day, status: 'requested', dealer_id: null,
+        code: String(randomInt(1000, 10000)), cancelled_by: null, created_at: now(),
+      });
+    } catch (e) {
+      if ((await this.store.all('trials')).some((x) => x.id === trialId)) throw new BadRequestException('You already have a trial');
+      throw e;
+    }
+    await this.log('driver', `${d.name} asked to try a ${ev.model}`);
+    return this.driverView(driverId);
+  }
+
+  async cancelTrial(driverId: string) {
+    const d = await this.driver(driverId);
+    const mine = (await this.store.all('trials')).find((x) => x.driver_id === d.id && trialOn(x));
+    // Only while nothing has changed since: a dealer may be confirming or finishing it right now.
+    const done = mine && (await this.store.update('trials', mine.id, { status: 'cancelled', cancelled_by: 'driver' }, { status: mine.status }));
+    if (!done) throw new BadRequestException(mine ? 'The dealer just changed this trial. Check it again' : 'You have no trial to cancel');
+    await this.log('driver', `${d.name} cancelled a trial`);
+    return this.driverView(driverId);
+  }
+
+  /** A dealer takes a trial, ends it when the EV is back, or cannot do it after all. */
+  async moveTrial(dealerId: string, trialId: string, step: string) {
+    const dealer = await this.dealer(dealerId);
+    const [trials, evs, offers] = await Promise.all([this.store.all('trials'), this.store.all('evs'), this.store.all('offers')]);
+    const trial = trials.find((x) => x.id === trialId);
+    const ev = evs.find((e) => e.id === trial?.ev_id);
+    if (!trial || !ev || !dealer.types.includes(ev.type) || (trial.dealer_id && trial.dealer_id !== dealer.id)) throw new NotFoundException('Trial not found');
+    const today = dayInCambodia(Date.now());
+    let done: Trial | undefined;
+    if (step === 'confirm') {
+      if (trial.start_day < today) throw new BadRequestException('The start day has passed');
+      if (trials.filter((x) => x.ev_id === ev.id && x.status === 'confirmed').length >= freeStock(ev, offers)) throw new BadRequestException('No EV of this model is free for a trial');
+      done = await this.store.update('trials', trial.id, { status: 'confirmed', dealer_id: dealer.id }, { status: 'requested' });
+    } else if (step === 'finish') {
+      if (trial.status === 'confirmed' && trial.start_day > today) throw new BadRequestException('This trial has not started yet');
+      done = await this.store.update('trials', trial.id, { status: 'finished' }, { status: 'confirmed', dealer_id: dealer.id });
+    } else if (step === 'cancel') {
+      done = await this.store.update('trials', trial.id, { status: 'cancelled', cancelled_by: 'dealer' }, { status: 'confirmed', dealer_id: dealer.id });
+    } else throw new NotFoundException('Trial not found');
+    if (!done) throw new BadRequestException('This trial has changed. Check it again');
+    await this.log('dealer', `${dealer.name} ${{ confirm: 'confirmed', finish: 'finished', cancel: 'cancelled' }[step]} a trial of a ${ev.model}`);
+    return this.dealerView(dealerId);
+  }
+
+  // ---------- EV Assistant ----------
+
+  async ask(driverId: string, body: { question?: unknown; lang?: unknown }) {
+    const question = typeof body.question === 'string' ? body.question.trim() : '';
+    if (!question || question.length > 300) throw new BadRequestException('Write a question of up to 300 characters');
+    const [v, products, prices, evs, offers] = await Promise.all([this.driverView(driverId), this.store.all('products'), this.store.all('energy_prices'), this.store.all('evs'), this.store.all('offers')]);
+    const price = prices.find((p) => p.id === 'current')!;
+    const own = v.evs.filter((e) => e.type === v.driver.type);
+    const ev = v.ev ?? own.find((e) => e.plan?.fits && e.covers_day !== false) ?? own[0] ?? null;
+    const facts: Facts = {
+      products: products.filter((p) => p.active), evs: evs.filter((e) => freeStock(e, offers) > 0), kwh: Number(price.kwh), type: v.driver.type, km_day: v.usage?.km_day ?? null, cap: v.cap, ev,
+      paying: v.accepted && { monthly: v.accepted.monthly, months: v.accepted.months, next: v.my_ev?.next ?? null }, trial_days: TRIAL_DAYS,
+    };
+    return answer(question, body.lang === 'km' ? 'km' : 'en', facts);
   }
 
   async requestOffers(driverId: string, evId: unknown, productId?: unknown) {
@@ -427,7 +529,8 @@ export class Ev360Service {
 
   async dealerView(dealerId: string) {
     const dealer = await this.dealer(dealerId);
-    const [checks, declines, payments, drivers, requests, offers, evs] = await Promise.all([
+    const [trials, checks, declines, payments, drivers, requests, offers, evs] = await Promise.all([
+      this.store.all('trials'),
       this.store.all('checks'),
       this.store.all('declines'),
       this.store.all('payments'),
@@ -438,6 +541,15 @@ export class Ev360Service {
     ]);
     return {
       dealer,
+      // Trials nobody took yet, and this dealer's own. Never who the driver is: they show a code instead.
+      trials: trials
+        .map((x) => ({ x, ev: evs.find((e) => e.id === x.ev_id)! }))
+        .filter(({ x, ev }) => (x.dealer_id ? x.dealer_id === dealer.id : x.status === 'requested' && dealer.types.includes(ev.type) && x.start_day >= dayInCambodia(Date.now())))
+        .sort((a, b) => Number(trialOn(b.x)) - Number(trialOn(a.x)) || a.x.start_day.localeCompare(b.x.start_day))
+        .map(({ x, ev }) => ({
+          id: x.id, model: ev.model, type: ev.type, start_day: x.start_day, end_day: plusDays(x.start_day, TRIAL_DAYS), status: x.status,
+          started: x.start_day <= dayInCambodia(Date.now()), code: x.dealer_id && x.status === 'confirmed' ? x.code : null,
+        })),
       requests: requests
         .filter((r) => dealer.types.includes(r.type))
         .sort(newestFirst)

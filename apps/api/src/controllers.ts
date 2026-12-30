@@ -94,6 +94,25 @@ export class DriverController {
     return this.svc.cancelRequest(driverFrom(auth));
   }
 
+  @Post('trial')
+  @HttpCode(200)
+  trial(@Headers('authorization') auth: string, @Body() body: { evId?: unknown; day?: unknown }) {
+    return this.svc.bookTrial(driverFrom(auth), body ?? {});
+  }
+
+  @Post('trial/cancel')
+  @HttpCode(200)
+  cancelTrial(@Headers('authorization') auth: string) {
+    return this.svc.cancelTrial(driverFrom(auth));
+  }
+
+  /** A question for the EV Assistant. Nothing the driver types is stored. */
+  @Post('ask')
+  @HttpCode(200)
+  ask(@Headers('authorization') auth: string, @Body() body: { question?: unknown; lang?: unknown }) {
+    return this.svc.ask(driverFrom(auth), body ?? {});
+  }
+
   @Post('offers/:offerId/accept')
   @HttpCode(200)
   accept(@Headers('authorization') auth: string, @Param('offerId') offerId: string) {
@@ -139,6 +158,12 @@ export class DealerController {
   @HttpCode(200)
   async offer(@Headers('authorization') auth: string, @Body() body: Record<string, unknown>) {
     return this.svc.sendOffer(await this.svc.dealerFrom(auth), body ?? {});
+  }
+
+  @Post('trials/:trialId/:step')
+  @HttpCode(200)
+  async trial(@Headers('authorization') auth: string, @Param('trialId') trialId: string, @Param('step') step: string) {
+    return this.svc.moveTrial(await this.svc.dealerFrom(auth), trialId, step);
   }
 
   @Post('requests/:requestId/decline')

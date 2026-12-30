@@ -3,6 +3,7 @@ import { type DriverOffer, type EvChoice, api, dateTime, day, money, type Declin
 import { useT } from '../i18n';
 import { Button, Card, cx, Meter, Row, Tag, VehiclePhoto } from '../ui';
 import { StopWithDealer, VisitNotes } from './VehicleCheck';
+import { TrialStatus, TryIt } from './Trial';
 
 export interface ScreenProps {
   v: DriverView;
@@ -229,10 +230,12 @@ export function Savings({ v, busy, act, page, setPage, go, ev, pickEv, productId
       <Screen actions={<Button disabled={!ev} onClick={() => setPage(3)}>{t('Continue')}</Button>}>
         <Steps n={2} label={t('Choose your EV')} />
         <Title>{t('Choose your EV')}</Title>
+        <TrialStatus v={v} busy={busy} act={act} />
         {allTypes && <p className="rounded-xl bg-sun-light p-3 text-sm text-sun-dark">{t('A different vehicle type may need another driving licence and another service type in your driver app. Check this first.')}</p>}
         {shown.length === 0 && <Card className="text-mut">{t('No EV of your type is in stock right now.')}</Card>}
         {shown.map((e) => <EvCard key={e.id} e={e} on={e.id === ev?.id} pick={() => pickEv(e.id)} />)}
         {!allTypes && <Button variant="ghost" onClick={() => setAllTypes(true)}>{t('I want to change vehicle type')}</Button>}
+        {ev && <TryIt key={ev.id} v={v} ev={ev} busy={busy} act={act} />}
         {ev && <Saving ev={ev} measured={!!v.usage} />}
       </Screen>
     );
@@ -321,6 +324,7 @@ export function Offers({ v, busy, act, go }: ScreenProps) {
         {v.all_declined ? t('No dealer can help with this request') : best ? !v.driver.trade_in ? t('{dealer} sent you an offer', { dealer: (v.accepted ?? best).dealer }) : t('{dealer} offers {value} for your {vehicle}', { dealer: (v.accepted ?? best).dealer, value: money((v.accepted ?? best).tradein_value), vehicle: v.driver.old_vehicle })
           : t('Waiting for dealers. Their offers will appear here.')}
       </Title>
+      {!v.accepted && <TrialStatus v={v} busy={busy} act={act} />}
       {v.declines.map((x) => (
         <div key={x.dealer} className="rounded-2xl border border-line p-4">
           <div className="flex items-center justify-between gap-2"><b className="font-semibold">{x.dealer}</b><Tag tone="red">{t('Declined')}</Tag></div>
@@ -404,6 +408,7 @@ export function Handover({ v, busy, act }: ScreenProps) {
   if (!v.accepted) return null;
   return (
     <Screen>
+      {(v.trial?.status === 'requested' || v.trial?.status === 'confirmed') && <TrialStatus v={v} busy={busy} act={act} />}
       {/* the handover scene shows a tuk-tuk, so other types get their own vehicle */}
       {v.accepted.type === '3W'
         ? <img src="/vehicles/handover-3w.jpg" alt="" className="aspect-video w-full rounded-xl object-cover" />

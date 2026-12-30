@@ -18,6 +18,9 @@ Driver routes need `Authorization: Bearer <token>` from `POST /session`; without
 | `POST /driver/details` | Any of `{ tradeIn, vehicleLoan, perDay }`: trade in or not, what is still owed on the old vehicle in total, and loans paid outside the driver app. Only before asking dealers | DriverView |
 | `POST /driver/request` | `{ evId, productId? }`, `productId` from that EV's `options` | DriverView |
 | `POST /driver/request/cancel` | | DriverView. Takes back the open request and its offers, so the driver can choose again. Only before accepting |
+| `POST /driver/trial` | `{ evId, day }`, `day` as YYYY-MM-DD from tomorrow, within 30 days | DriverView. Asks to try the EV for 7 days. One running trial at a time, and once per EV |
+| `POST /driver/trial/cancel` | | DriverView |
+| `POST /driver/ask` | `{ question, lang }`, lang `en` or `km` | `{ answer, topic, known, ai, suggestions }`. The EV Assistant. The question is not stored |
 | `POST /driver/offers/:offerId/accept` | | DriverView |
 | `POST /driver/check` | `{ at }` | DriverView. With a trade-in: the day the driver brings the old vehicle. May be changed until the dealer confirms. Refused when another driver has a time less than 1 hour away with this dealer |
 | `POST /driver/check/agree` | `{ decidedAt }`, the `check.decided_at` the driver saw | DriverView. The offer gets the final numbers. Refused above the safe limit |
@@ -26,6 +29,7 @@ Driver routes need `Authorization: Bearer <token>` from `POST /session`; without
 | `POST /session/sign-in` | `{ role: "dealer" \| "staff", code?, password }` | `{ token }`, valid for 8 hours. 401 when wrong, 429 after 5 wrong tries in a minute |
 | `GET /dealer` | | DealerView |
 | `POST /dealer/offers` | `{ requestId, price, tradeinValue, months }` | DealerView. A second offer replaces the first. `months` must be one of the request's `terms` |
+| `POST /dealer/trials/:trialId/:step` | step `confirm`, `finish` or `cancel` | DealerView. The first dealer to confirm lends the EV |
 | `POST /dealer/requests/:requestId/decline` | `{ reason, note? }`, reason `stock`, `condition`, `papers`, `loan` or `other` (then the note is needed) | DealerView. Final for this request, and takes back an offer already sent |
 | `POST /dealer/requests/:requestId/payments` | `{ n }`, the next payment's number | DealerView. Records that the dealer received it; no money moves |
 | `POST /dealer/requests/:requestId/check/confirm` | `{ at }`, the time the dealer saw | DealerView |
@@ -99,6 +103,8 @@ new ──> requested ──> accepted ──> vehicle check ──> handover pr
 - Safe limit = the product's share of daily earnings (at most 30%) − existing daily loan payments, both those taken from earnings and those paid elsewhere, never below 0. An offer above it cannot be accepted. The fuel saving is not counted as income.
 - The plan shown is the shortest term that fits across all products open to the driver, then the cheapest.
 - The terms are copied into the request when it is sent, so a later change by staff does not alter a running trade-in.
+- A trial never shows the dealer who the driver is. Once confirmed, both see the same 4-digit code. No more trials of an EV can be confirmed than there are free. A trial takes nothing out of stock and does not hold an EV: the dealer decides.
+- The EV Assistant answers from the topics in `apps/api/src/assistant.ts`, filled with live numbers. Without a match it says it does not know. An AI model is optional (settings in `assistant-model.ts`): it may only word our own texts, an answer with a number that is not in them is dropped, and it never receives the driver's name or numbers.
 - An EV that is out of stock cannot be asked for, accepted or handed over.
 - A driver has at most one open request and one accepted offer. Accepting one declines the others and closes the request.
 - A dealer sees only requests for vehicle types they sell, and learns who the driver is only after the driver accepts their offer.
