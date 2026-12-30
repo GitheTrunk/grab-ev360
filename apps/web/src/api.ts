@@ -28,6 +28,13 @@ export interface DriverOffer extends Cost, Terms {
   id: string; dealer: string; type: VType; ev_model: string; price: number; tradein_value: number; months: number;
   status: OfferStatus; cap: number; affordable: boolean; months_needed: number | null;
 }
+/** The dealer looks at the old vehicle before the handover. `final` is what the offer becomes when the driver agrees. */
+export type CheckReason = 'condition' | 'papers' | 'other';
+interface CheckBase { at: string; ok: boolean; result: 'trade_in' | 'keep' | null; reason: CheckReason | null; note: string; decided_at: string | null; agreed: boolean; cancelled: boolean }
+export interface DriverCheck extends CheckBase {
+  final: (Cost & { price: number; tradein_value: number; vehicle_loan: number; months: number; affordable: boolean }) | null;
+}
+export interface DealerCheck extends CheckBase { price: number | null; tradein_value: number | null; months: number | null }
 export interface EvChoice {
   id: string; type: VType; model: string; price: number; range_km: number; stock: number; covers_day: boolean | null;
   savings: { fuel_month: number; ev_month: number; save_month: number };
@@ -38,11 +45,15 @@ export interface DriverView {
   driver: Driver; usage: { days: number; trips_day: number; km_day: number } | null;
   evs: EvChoice[]; ev: EvChoice | null; share_pct: number; cap: number; offers: DriverOffer[]; accepted: DriverOffer | null;
   declines: { dealer: string; reason: DeclineReason; note: string }[]; all_declined: boolean; my_ev: Repayments | null;
+  needs_check: boolean; check: DriverCheck | null;
+  /** Times other drivers booked with this dealer. held: one EV is kept for this driver. ev_free: held, or one is still free. */
+  taken: string[]; held: boolean; ev_free: boolean; can_leave: boolean;
 }
 export interface DealerRequest extends Terms {
   id: string; trade_in: boolean; vehicle: string | null; year: number | null; type: VType; old_type: VType | null; status: 'open' | 'closed' | 'cancelled'; created_at: string; cap: number; terms: number[];
-  ev: { model: string; price: number; stock: number } | null;
-  my_offer: { id: string; ev_model: string; price: number; tradein_value: number; months: number; status: OfferStatus; daily: number } | null;
+  ev: { model: string; price: number; stock: number; held: number } | null; held: boolean;
+  my_offer: { id: string; ev_model: string; price: number; tradein_value: number; months: number; status: OfferStatus; left_by_driver: boolean; daily: number } | null;
+  needs_check: boolean; check: DealerCheck | null;
   driver: string | null; stage: Stage | null; handover_at: string | null; handover_ok: boolean;
   declined: { reason: DeclineReason; note: string } | null; repayments: Repayments | null;
 }
@@ -51,10 +62,10 @@ export interface Product {
   id: string; name: string; types: VType[]; terms: number[]; min_down_pct: number; fee_pct: number;
   min_earn_month: number; min_months_driving: number; share_pct: number; needs_approval: boolean; active: boolean;
 }
-export interface Ev { id: string; type: VType; model: string; price: number; range_km: number; stock: number }
+export interface Ev { id: string; type: VType; model: string; price: number; range_km: number; stock: number; held: number }
 export interface StaffView {
   totals: { requests: number; waiting: number; accepted: number; completed: number };
-  requests: { id: string; created_at: string; driver: string; type: VType; vehicle: string | null; ev: string | null; save_month: number | null; stage: Stage | 'cancelled'; offers: number; declined: number; dealer: string | null; handover_at: string | null }[];
+  requests: { id: string; created_at: string; driver: string; type: VType; vehicle: string | null; ev: string | null; save_month: number | null; stage: Stage | 'cancelled'; checking: boolean; offers: number; declined: number; dealer: string | null; handover_at: string | null }[];
   events: { id: string; created_at: string; actor: string; text: string }[];
   products: Product[]; evs: Ev[];
   dealers: { id: string; name: string; area: string; types: VType[]; access: 'none' | 'on' | 'blocked' }[];
@@ -65,7 +76,7 @@ export interface HostHome {
   driver: { id: string; name: string; type: VType; old_vehicle: string; old_year: number; months_driving: number; debt_day: number };
   days: { day: number; trips: number; km: number; earnings: number }[];
   total: { days: number; trips: number; km: number; earnings: number };
-  ev360: { stage: Stage; offers: number; handover_at: string | null; handover_ok: boolean; next_payment: { due: string; amount: number; late: boolean } | null };
+  ev360: { stage: Stage; offers: number; handover_at: string | null; handover_ok: boolean; check: { at: string | null; ok: boolean; done: boolean } | null; cancelled: boolean; next_payment: { due: string; amount: number; late: boolean } | null };
 }
 
 /** The session is missing or over: come in again through the driver app, or sign in. */
@@ -110,14 +121,21 @@ export const api = {
   requestOffers: (evId: string, productId?: string) => call<DriverView>('/driver/request', asDriver({ evId, productId })),
   cancelRequest: () => call<DriverView>('/driver/request/cancel', asDriver({})),
   acceptOffer: (offerId: string) => call<DriverView>(`/driver/offers/${offerId}/accept`, asDriver({})),
+  bookCheck: (at: string) => call<DriverView>('/driver/check', asDriver({ at })),
+  agreeCheck: (decidedAt: string) => call<DriverView>('/driver/check/agree', asDriver({ decidedAt })),
+  leaveDealer: () => call<DriverView>('/driver/check/leave', asDriver({})),
   proposeHandover: (at: string) => call<DriverView>('/driver/handover', asDriver({ at })),
 
   signIn: (data: { role: WorkRole; code: string; password: string }) => post<{ token: string }>('/session/sign-in', data),
 
   dealer: () => as<DealerView>('dealer', '/dealer'),
   sendOffer: (data: { requestId: string; price: number; tradeinValue: number; months: number }) => as<DealerView>('dealer', '/dealer/offers', 'POST', data),
+  confirmCheck: (requestId: string, at: string) => as<DealerView>('dealer', `/dealer/requests/${requestId}/check/confirm`, 'POST', { at }),
+  recordCheck: (requestId: string, data: { result: 'trade_in' | 'keep'; price: number; tradeinValue: number; months: number; reason?: CheckReason; note?: string }) =>
+    as<DealerView>('dealer', `/dealer/requests/${requestId}/check`, 'POST', data),
   declineRequest: (requestId: string, data: { reason: DeclineReason; note: string }) => as<DealerView>('dealer', `/dealer/requests/${requestId}/decline`, 'POST', data),
   recordPayment: (requestId: string, n: number) => as<DealerView>('dealer', `/dealer/requests/${requestId}/payments`, 'POST', { n }),
+  cancelVisit: (requestId: string, at: string) => as<DealerView>('dealer', `/dealer/requests/${requestId}/visit/cancel`, 'POST', { at }),
   confirmHandover: (requestId: string, at: string) => as<DealerView>('dealer', `/dealer/requests/${requestId}/confirm`, 'POST', { at }),
   completeHandover: (requestId: string) => as<DealerView>('dealer', `/dealer/requests/${requestId}/complete`, 'POST'),
 

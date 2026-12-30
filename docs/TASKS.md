@@ -23,6 +23,7 @@ A1 and A2 hold up the most other work, so give them an owner first. If time runs
 |---|---|
 | 0 | Demo removed. Journey from savings to proposed handover works with test data. Tests, translation check, pnpm and Turborepo |
 | Repayment requirements, 28 Dec | Buy with or without a trade-in, 0%, 10% or 20% down, 12, 24 or 36 months at 1.5% a month, loan on the old vehicle, dealers decline with a reason, choose again, payment dates in My EV |
+| Vehicle check, 30 Dec | With a trade-in, the driver books a day for the dealer to check the old vehicle. The dealer takes it at a final value or lets the driver keep it, and the driver agrees or chooses another dealer. One driver an hour for each dealer, and one EV is held from the confirmed visit |
 | Trello, Sprint 1 | Repayment products set by staff, EV choice with stock, saved comparisons, dealer confirms and completes the handover |
 
 ## A. Backend: `apps/api`
@@ -32,7 +33,7 @@ A1 and A2 hold up the most other work, so give them an owner first. If time runs
 | **A1** | Real database. New Supabase project, tables as SQL migrations in `supabase/migrations/`, a Supabase `Store` | Owner creates the project | The journey tests pass on both stores. Two accepts at the same moment leave one accepted offer. The API refuses to start in production without its database settings. Tables are closed to the browser | | review |
 | **A2** | Sign-in and roles with Supabase Auth: drivers by phone code, dealers and staff by invitation. Routes move to `/v1` and use the signed-in user, not an id in the address | A1 | Tests show each role is refused what is not theirs. `?as=` is gone | | part done: own passwords instead of Supabase Auth |
 | **A3** | Driver details: create and edit name, vehicle, km a day, fuel spend, earnings, loans. Savings use what the driver entered | API.md | Savings and safe limit follow the entered numbers. Details lock while a request is open | | open |
-| **A4** | Finish the handover: dealer confirms, suggests another time, or completes. Either side cancels with a reason. Dealer withdraws an offer | API.md | Each step has a test, including the steps that must be refused. After cancelling, the driver can ask again | | part done: confirm, complete, dealer declines, driver takes the request back before accepting |
+| **A4** | Finish the handover: dealer confirms, suggests another time, or completes. Either side cancels with a reason. Dealer withdraws an offer | API.md | Each step has a test, including the steps that must be refused. After cancelling, the driver can ask again | | part done: confirm, complete, dealer declines, driver takes the request back before accepting or stops at the vehicle check |
 | **A5** | Staff actions: invite a dealer, switch a dealer off, edit reference costs | A2 | A switched-off dealer sees no requests and cannot send offers | | open |
 
 ## B. Driver pages: `apps/web/src/driver`

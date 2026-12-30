@@ -1,10 +1,10 @@
 import { BadRequestException, Inject, Injectable, NotFoundException, UnauthorizedException } from '@nestjs/common';
 import { randomUUID } from 'node:crypto';
-import { balance, bestPlan, cashDown, dailyPayment, dayInCambodia, dueOn, isAffordable, monthlyPayment, monthsToAfford, planOptions, SAFE_PCT, safeLimit, totalFee, tradeinByYear, tradeinCredit, WORK_DAYS_PER_MONTH } from './rules.js';
+import { balance, bestPlan, cashDown, dailyPayment, dayInCambodia, dueOn, isAffordable, monthlyPayment, monthsToAfford, planOptions, SAFE_PCT, safeLimit, totalFee, tradeinByYear, tradeinCredit, WORK_DAYS_PER_MONTH, freeStock, heldCount, visitTimes } from './rules.js';
 import { checkPassword, GuessGuard, hashPassword, LOCAL_PASSWORD, makePassword, production, sameText, staffPassword, staffVersion } from './passwords.js';
 import { sessionFrom, signedIn } from './session.js';
 import { STORE, type Store } from './store.js';
-import type { DeclineReason, Driver, Ev, EventRow, Offer, Payment, RepaymentProduct, VType } from './types.js';
+import type { Check, DeclineReason, Driver, Ev, EventRow, Offer, Payment, RepaymentProduct, VType } from './types.js';
 
 const id = (prefix: string) => `${prefix}_${randomUUID()}`;
 const now = () => new Date().toISOString();
@@ -30,6 +30,20 @@ const TYPES: VType[] = ['2W', '3W', '4W'];
 const cost = (o: Offer) => ({ daily: dailyPayment(o), monthly: monthlyPayment(o), cash_down: cashDown(o), balance: balance(o), total_fee: totalFee(o) });
 
 const DECLINE_REASONS: DeclineReason[] = ['stock', 'condition', 'papers', 'loan', 'other'];
+
+/** The offer as it becomes when the driver agrees to the result of the vehicle check. */
+const finalOffer = (o: Offer, c: Check): Offer => ({ ...o, price: Number(c.price), tradein_value: Number(c.tradein_value), months: Number(c.months), vehicle_loan: c.result === 'keep' ? 0 : o.vehicle_loan });
+
+/** A trade-in stays unfinished until the driver has agreed to what the dealer found. */
+const needsCheck = (stage: Driver['stage'] | null, trade_in: boolean, c?: Check) => stage === 'accepted' && trade_in && !c?.agreed;
+
+/** A time the driver proposes. */
+function future(at: unknown, message: string) {
+  const time = new Date(typeof at === 'string' ? at : NaN);
+  if (Number.isNaN(time.getTime()) || time.getTime() <= Date.now()) throw new BadRequestException(message);
+  return time.toISOString();
+}
+const sameTime = (a: unknown, b: string | null) => typeof a === 'string' && b !== null && new Date(a).getTime() === new Date(b).getTime();
 
 /** Where the repayments of a completed trade-in stand: a few paid ones and the next ones. */
 function repayments(o: Offer, start: string, payments: Payment[]) {
@@ -149,7 +163,8 @@ export class Ev360Service {
 
   async hostHome(driverId: string) {
     const d = await this.driver(driverId);
-    const [allDays, offers, payments] = await Promise.all([this.store.all('driver_days'), this.store.all('offers'), this.store.all('payments')]);
+    const [allDays, offers, payments, checks] = await Promise.all([this.store.all('driver_days'), this.store.all('offers'), this.store.all('payments'), this.store.all('checks')]);
+    const check = checks.find((c) => c.id === d.offer_id);
     const mine = d.stage === 'completed' && offers.find((o) => o.id === d.offer_id);
     const next = mine && d.completed_at ? repayments(mine, d.completed_at, payments).next : null;
     const days = allDays.filter((x) => x.driver_id === d.id).sort((a, b) => a.day - b.day)
@@ -160,7 +175,7 @@ export class Ev360Service {
       days,
       total: { days: days.length, trips: sum('trips'), km: sum('km'), earnings: sum('earnings') },
       // What EV360 sends back, so the driver sees news without opening it.
-      ev360: { stage: d.stage, offers: offers.filter((o) => o.driver_id === d.id && o.status === 'sent').length, handover_at: d.handover_at, handover_ok: d.handover_ok, next_payment: next && { due: next.due, amount: next.amount, late: next.late } },
+      ev360: { stage: d.stage, offers: offers.filter((o) => o.driver_id === d.id && o.status === 'sent').length, handover_at: d.handover_at, handover_ok: d.handover_ok, check: needsCheck(d.stage, d.trade_in, check) ? { at: check?.at ?? null, ok: check?.ok ?? false, done: !!check?.result } : null, cancelled: d.stage === 'accepted' && (needsCheck(d.stage, d.trade_in, check) ? !!check?.cancelled : !!d.handover_at), next_payment: next && { due: next.due, amount: next.amount, late: next.late } },
     };
   }
 
@@ -184,12 +199,13 @@ export class Ev360Service {
 
   /** What every EV would mean for this driver: the monthly cost next to petrol, and the repayment plan. */
   private async compare(d: Driver) {
-    const [types, evs, prices, products, allDays] = await Promise.all([
+    const [types, evs, prices, products, allDays, offers] = await Promise.all([
       this.store.all('vehicle_types'),
       this.store.all('evs'),
       this.store.all('energy_prices'),
       this.store.all('products'),
       this.store.all('driver_days'),
+      this.store.all('offers'),
     ]);
     const own = types.find((t) => t.id === d.type)!;
     const price = prices.find((p) => p.id === 'current');
@@ -209,7 +225,8 @@ export class Ev360Service {
       const energy = kmMonth === null ? Number(vt.elec_month) : (kmMonth * e.kwh_100km * price.kwh) / 100;
       const ev = Math.round(energy + Number(vt.maint_ev));
       return {
-        id: e.id, type: e.type, model: e.model, price: e.price, range_km: e.range_km, stock: e.stock,
+        id: e.id, type: e.type, model: e.model, price: e.price, range_km: e.range_km,
+        stock: freeStock(e, offers), // what is still free: an EV held for another driver does not count
         covers_day: usage ? e.range_km >= usage.km_day : null,
         savings: { fuel_month: fuel, ev_month: ev, save_month: fuel - ev },
         ...bestPlan(e.price, tradein, e.type, who, products),
@@ -221,7 +238,8 @@ export class Ev360Service {
 
   async driverView(driverId: string) {
     const d = await this.driver(driverId);
-    const [dealers, declines, payments, offers, requests, comparisons, { usage, choices }] = await Promise.all([
+    const [checks, dealers, declines, payments, offers, requests, comparisons, { usage, choices }] = await Promise.all([
+      this.store.all('checks'),
       this.store.all('dealers'),
       this.store.all('declines'),
       this.store.all('payments'),
@@ -234,7 +252,7 @@ export class Ev360Service {
     const dealerName = (dealerId: string) => dealers.find((x) => x.id === dealerId)?.name ?? 'Dealer';
     const mine = offers
       // A dealer who took an offer back is in `declines` instead.
-      .filter((o) => o.request_id === request?.id && !declines.some((x) => x.request_id === o.request_id && x.dealer_id === o.dealer_id))
+      .filter((o) => o.request_id === request?.id && !o.left_by_driver && !declines.some((x) => x.request_id === o.request_id && x.dealer_id === o.dealer_id))
       .map((o) => ({
         ...o,
         ...cost(o),
@@ -253,7 +271,13 @@ export class Ev360Service {
     const saved = request && comparisons.find((c) => c.id === request.id);
     const share = request?.share_pct ?? SAFE_PCT;
     const accepted = mine.find((o) => o.id === d.offer_id) ?? null;
+    const left = offers.filter((o) => o.request_id === request?.id && o.left_by_driver);
+    const chosen = offers.find((o) => o.id === d.offer_id);
+    const check = checks.find((c) => c.id === d.offer_id);
+    const final = chosen && check?.result ? finalOffer(chosen, check) : null;
     const said_no = declines.filter((x) => x.request_id === request?.id).map((x) => ({ dealer: dealerName(x.dealer_id), reason: x.reason, note: x.note }));
+    const needs_check = needsCheck(d.stage, !!request?.trade_in, check);
+    const gone = said_no.length + left.length; // dealers who no longer answer
     return {
       driver: d,
       usage,
@@ -265,8 +289,20 @@ export class Ev360Service {
       offers: mine,
       accepted,
       declines: said_no,
+      // The old vehicle has to be checked before a handover time can be set.
+      needs_check,
+      // The times other drivers booked with this dealer. Only the times: not who.
+      taken: needs_check && chosen ? visitTimes(chosen.dealer_id, chosen.id, offers, checks).filter((x) => new Date(x).getTime() > Date.now() - 3_600_000) : [],
+      // From the moment the dealer confirms a visit, one EV is kept for this driver.
+      held: !!chosen?.held,
+      ev_free: !!chosen?.held || !!wanted && wanted.stock > 0,
+      can_leave: d.stage === 'accepted' && (needs_check || !chosen?.held),
+      check: check
+        ? { at: check.at, ok: check.ok, result: check.result, reason: check.reason, note: check.note, decided_at: check.decided_at, agreed: check.agreed, cancelled: check.cancelled,
+            final: final && { price: final.price, tradein_value: final.tradein_value, vehicle_loan: final.vehicle_loan, months: final.months, ...cost(final), affordable: isAffordable(final, d) } }
+        : null,
       // Nobody is left to wait for.
-      all_declined: d.stage === 'requested' && said_no.length > 0 && said_no.length >= dealers.filter((x) => x.types.includes(request!.type)).length,
+      all_declined: d.stage === 'requested' && gone > 0 && gone >= dealers.filter((x) => x.types.includes(request!.type)).length,
       my_ev: accepted && d.stage === 'completed' && d.completed_at ? repayments(accepted, d.completed_at, payments) : null,
     };
   }
@@ -318,8 +354,9 @@ export class Ev360Service {
     const chosen = (await this.store.all('offers')).find((o) => o.id === offerId && o.driver_id === d.id);
     if (!chosen) throw new NotFoundException('Offer not found');
     if (!isAffordable(chosen, d)) throw new BadRequestException('This offer is above your safe limit');
-    const ev = (await this.store.all('evs')).find((e) => e.id === chosen.ev_id);
-    if (!ev || ev.stock < 1) throw new BadRequestException('This EV is out of stock');
+    const [evs, offers] = await Promise.all([this.store.all('evs'), this.store.all('offers')]);
+    const ev = evs.find((e) => e.id === chosen.ev_id);
+    if (!ev || freeStock(ev, offers) < 1) throw new BadRequestException('This EV is out of stock or held for other drivers');
     const result = await this.store.accept(chosen);
     if (result === 'taken') throw new BadRequestException('You have already accepted an offer');
     if (result === 'changed') throw new BadRequestException('The dealer just changed this offer. Check it again');
@@ -329,16 +366,58 @@ export class Ev360Service {
     return this.driverView(driverId);
   }
 
+  /** The accepted offer and its vehicle check, while the driver has not agreed to the result. */
+  private async checking(d: Driver) {
+    const [offers, requests, checks] = await Promise.all([this.store.all('offers'), this.store.all('requests'), this.store.all('checks')]);
+    const offer = offers.find((o) => o.id === d.offer_id);
+    const request = requests.find((r) => r.id === offer?.request_id);
+    const check = checks.find((c) => c.id === offer?.id);
+    return { offer, check, needed: !!request && needsCheck(d.stage, request.trade_in, check) };
+  }
+
+  /** The driver picks a day to bring the old vehicle. Until the dealer agrees, they may pick another. */
+  async bookCheck(driverId: string, body: { at?: unknown }) {
+    const d = await this.driver(driverId);
+    const { offer, needed } = await this.checking(d);
+    if (!offer || !needed) throw new BadRequestException('There is no vehicle check to book');
+    const at = future(body.at, 'Pick a time in the future');
+    const result = await this.store.book(d.id, offer.id, at);
+    if (result === 'taken') throw new BadRequestException('This time is taken. Pick another one');
+    if (result === 'late') throw new BadRequestException('The time of the vehicle check is already confirmed');
+    await this.log('driver', `${d.name} picked a time for the vehicle check`);
+    return this.driverView(driverId);
+  }
+
+  /** The driver accepts what the dealer found. `decidedAt` is the result they saw, so a later change is never agreed to by accident. */
+  async agreeCheck(driverId: string, decidedAt: unknown) {
+    const d = await this.driver(driverId);
+    const { offer, check, needed } = await this.checking(d);
+    if (!offer || !needed || !check?.result) throw new BadRequestException('There is no result to agree to yet');
+    if (!sameTime(decidedAt, check.decided_at)) throw new BadRequestException('The dealer just changed the result. Check it again');
+    if (!isAffordable(finalOffer(offer, check), d)) throw new BadRequestException('This offer is above your safe limit');
+    const result = await this.store.agree(d.id, check);
+    if (result === 'changed') throw new BadRequestException('The dealer just changed the result. Check it again');
+    if (result === 'late') throw new BadRequestException('There is no result to agree to yet');
+    await this.log('driver', `${d.name} agreed to the result of the vehicle check`);
+    return this.driverView(driverId);
+  }
+
+  /** The driver stops with this dealer. The other offers come back, so they can choose again. */
+  async leaveDealer(driverId: string) {
+    const d = await this.driver(driverId);
+    if ((await this.store.leave(d.id)) === 'late') throw new BadRequestException('You cannot stop with this dealer any more');
+    await this.log('driver', `${d.name} stopped with the dealer before the handover`);
+    return this.driverView(driverId);
+  }
+
   async proposeHandover(driverId: string, body: { at?: unknown }) {
     const d = await this.driver(driverId);
     if (!d.offer_id) throw new BadRequestException('Accept an offer first');
-    const at = new Date(typeof body.at === 'string' ? body.at : NaN);
-    if (Number.isNaN(at.getTime()) || at.getTime() <= Date.now()) {
-      throw new BadRequestException('Pick a handover time in the future');
-    }
+    if ((await this.checking(d)).needed) throw new BadRequestException('The dealer has to check your vehicle first');
+    const at = future(body.at, 'Pick a handover time in the future');
     // Until the dealer agrees, the driver may still pick another time.
     const from = d.stage === 'accepted' ? 'accepted' : 'handover';
-    const moved = await this.store.update('drivers', d.id, { stage: 'handover', handover_at: at.toISOString() }, { stage: from, handover_ok: false });
+    const moved = await this.store.update('drivers', d.id, { stage: 'handover', handover_at: at }, { stage: from, handover_ok: false });
     if (!moved) throw new BadRequestException('The handover time is already confirmed');
     await this.log('driver', `${d.name} proposed a handover time`);
     return this.driverView(driverId);
@@ -348,7 +427,8 @@ export class Ev360Service {
 
   async dealerView(dealerId: string) {
     const dealer = await this.dealer(dealerId);
-    const [declines, payments, drivers, requests, offers, evs] = await Promise.all([
+    const [checks, declines, payments, drivers, requests, offers, evs] = await Promise.all([
+      this.store.all('checks'),
       this.store.all('declines'),
       this.store.all('payments'),
       this.store.all('drivers'),
@@ -367,22 +447,26 @@ export class Ev360Service {
           const no = declines.find((x) => x.request_id === r.id && x.dealer_id === dealer.id);
           const won = mine?.status === 'accepted';
           const ev = evs.find((e) => e.id === r.ev_id);
+          const check = won ? checks.find((c) => c.id === mine.id) : undefined;
           return {
             ...r,
             // Someone who keeps the old vehicle does not show it.
             vehicle: r.trade_in ? r.vehicle : null,
             year: r.trade_in ? r.year : null,
             old_type: r.trade_in ? d.type : null,
-            ev: ev ? { model: ev.model, price: ev.price, stock: ev.stock } : null,
+            ev: ev ? { model: ev.model, price: ev.price, stock: ev.stock, held: heldCount(ev.id, offers) } : null,
             cap: safeLimit(d, r.share_pct),
             my_offer: mine
-              ? { id: mine.id, ev_model: mine.ev_model, price: mine.price, tradein_value: mine.tradein_value, months: mine.months, status: mine.status, daily: dailyPayment(mine) }
+              ? { id: mine.id, ev_model: mine.ev_model, price: mine.price, tradein_value: mine.tradein_value, months: mine.months, status: mine.status, left_by_driver: mine.left_by_driver, daily: dailyPayment(mine) }
               : null,
             declined: no ? { reason: no.reason, note: no.note } : null,
             // Privacy: who the driver is stays hidden until they accept this dealer's offer.
             driver: won ? d.name : null,
             stage: won ? d.stage : null,
-            handover_at: won ? d.handover_at : null,
+            needs_check: won && needsCheck(d.stage, r.trade_in, check),
+            check: check ?? null,
+            held: won && mine.held, // one EV is kept for this driver
+            handover_at: won && d.stage !== 'accepted' ? d.handover_at : null,
             handover_ok: won ? d.handover_ok : false,
             repayments: won && d.stage === 'completed' && d.completed_at ? repayments(mine, d.completed_at, payments) : null,
           };
@@ -404,6 +488,7 @@ export class Ev360Service {
     if (!request.terms.includes(months)) throw new BadRequestException(`months must be one of ${request.terms.join(', ')}`);
     const terms = { price, tradein_value: request.trade_in ? num(body.tradeinValue, 'tradeinValue', 0, price + Number(request.vehicle_loan)) : 0, months };
     const earlier = (await this.store.all('offers')).find((o) => o.dealer_id === dealer.id && o.request_id === request.id);
+    if (earlier?.left_by_driver) throw new BadRequestException('The driver stopped with you on this request');
     if (earlier) {
       const changed = await this.store.update('offers', earlier.id, terms, { status: 'sent' });
       if (!changed) throw new BadRequestException('This request is closed');
@@ -411,7 +496,7 @@ export class Ev360Service {
       const offer: Offer = {
         id: id('off'), request_id: request.id, driver_id: request.driver_id, dealer_id: dealer.id, type: request.type, ev_id: ev.id, ev_model: ev.model,
         product_id: request.product_id, fee_pct: request.fee_pct, min_down_pct: request.min_down_pct, share_pct: request.share_pct, vehicle_loan: request.vehicle_loan, needs_approval: request.needs_approval,
-        ...terms, status: 'sent', created_at: now(),
+        ...terms, status: 'sent', held: false, left_by_driver: false, created_at: now(),
       };
       await this.store.insert('offers', offer);
     }
@@ -469,16 +554,69 @@ export class Ev360Service {
     return { dealer, offer, driver: await this.driver(offer.driver_id) };
   }
 
+  /** Confirms a visit and holds one EV for the driver. */
+  private async confirmVisit(offerId: string, at: string) {
+    const result = await this.store.confirm(offerId, at);
+    if (result === 'changed') throw new BadRequestException('The driver just changed the time. Check it again');
+    if (result === 'no_stock') throw new BadRequestException('Every EV of this model is held for another driver. Cancel this visit, or wait until one is free');
+  }
+
+  /** The dealer calls off the check or handover they saw, also when the driver did not come. The EV is free for others again. */
+  async cancelVisit(dealerId: string, requestId: string, at: unknown) {
+    const { dealer, offer, driver } = await this.won(dealerId, requestId);
+    const planned = driver.stage === 'handover' ? driver.handover_at : (await this.store.all('checks')).find((c) => c.id === offer.id)?.at ?? null;
+    if (!planned || !sameTime(at, planned) || (await this.store.cancelVisit(offer.id, planned)) === 'late') throw new BadRequestException('This visit just changed. Check it again');
+    await this.log('dealer', `${dealer.name} cancelled a visit`);
+    return this.dealerView(dealerId);
+  }
+
+  /** Agrees to the time of the vehicle check the dealer saw. */
+  async confirmCheck(dealerId: string, requestId: string, at: unknown) {
+    const { dealer, offer } = await this.won(dealerId, requestId);
+    const check = (await this.store.all('checks')).find((c) => c.id === offer.id);
+    if (!check) throw new BadRequestException('The driver has not proposed a time yet');
+    if (check.ok) throw new BadRequestException('The time of the vehicle check is already confirmed');
+    if (!sameTime(at, check.at)) throw new BadRequestException('The driver just changed the time. Check it again');
+    await this.confirmVisit(offer.id, check.at);
+    await this.log('dealer', `${dealer.name} confirmed the time of the vehicle check`);
+    return this.dealerView(dealerId);
+  }
+
+  /** What the dealer found: the final trade-in value, or why the driver keeps the vehicle. May be changed until the driver agrees. */
+  async recordCheck(dealerId: string, requestId: string, body: Record<string, unknown>) {
+    const { dealer, offer, driver } = await this.won(dealerId, requestId);
+    const { check, needed } = await this.checking(driver);
+    if (!needed) throw new BadRequestException('The driver has already agreed to the result');
+    if (!check?.ok) throw new BadRequestException('Confirm the time of the vehicle check first');
+    const request = (await this.store.all('requests')).find((r) => r.id === requestId)!;
+    if (body.result !== 'trade_in' && body.result !== 'keep') throw new BadRequestException('Choose trade in or keep');
+    const keep = body.result === 'keep';
+    const reasons = ['condition', 'papers', 'other'] as const;
+    const reason = keep ? reasons.find((x) => x === body.reason) : null;
+    if (reason === undefined) throw new BadRequestException('Choose a reason');
+    const note = typeof body.note === 'string' ? body.note.trim() : '';
+    if (note.length > 200) throw new BadRequestException('Keep the note under 200 characters');
+    if (reason === 'other' && !note) throw new BadRequestException('Write the reason in the note');
+    // The driver chose this offer for its price, so it can only go down.
+    const price = num(body.price, 'price', 500, Number(offer.price));
+    const months = Number(body.months);
+    if (!request.terms.includes(months)) throw new BadRequestException(`months must be one of ${request.terms.join(', ')}`);
+    const tradein_value = keep ? 0 : num(body.tradeinValue, 'tradeinValue', 0, price + Number(offer.vehicle_loan));
+    // A new result always has a new time, also within the same millisecond.
+    const decided_at = new Date(Math.max(Date.now(), check.decided_at ? new Date(check.decided_at).getTime() + 1 : 0)).toISOString();
+    const saved = await this.store.update('checks', check.id, { result: body.result, price, tradein_value, months, reason, note, decided_at }, { ok: true, agreed: false });
+    if (!saved) throw new BadRequestException('The driver has already agreed to the result');
+    await this.log('dealer', `${dealer.name} checked the vehicle: ${keep ? 'the driver keeps it' : `trade-in value $${tradein_value}`}`);
+    return this.dealerView(dealerId);
+  }
+
   /** Agrees to the time the dealer saw. If the driver just changed it, the dealer has to look again. */
   async confirmHandover(dealerId: string, requestId: string, at: unknown) {
-    const { dealer, driver } = await this.won(dealerId, requestId);
+    const { dealer, offer, driver } = await this.won(dealerId, requestId);
     if (driver.stage !== 'handover') throw new BadRequestException('The driver has not proposed a time yet');
     if (driver.handover_ok) throw new BadRequestException('The handover time is already confirmed');
-    if (typeof at !== 'string' || new Date(at).getTime() !== new Date(driver.handover_at!).getTime()) {
-      throw new BadRequestException('The driver just changed the time. Check it again');
-    }
-    const ok = await this.store.update('drivers', driver.id, { handover_ok: true }, { stage: 'handover', handover_at: driver.handover_at, handover_ok: false });
-    if (!ok) throw new BadRequestException('The driver just changed the time. Check it again');
+    if (!sameTime(at, driver.handover_at)) throw new BadRequestException('The driver just changed the time. Check it again');
+    await this.confirmVisit(offer.id, driver.handover_at!);
     await this.log('dealer', `${dealer.name} confirmed the handover time`);
     return this.dealerView(dealerId);
   }
@@ -544,7 +682,8 @@ export class Ev360Service {
   }
 
   async staffView() {
-    const [declines, drivers, dealers, requests, offers, events, evs, products, comparisons, access] = await Promise.all([
+    const [checks, declines, drivers, dealers, requests, offers, events, evs, products, comparisons, access] = await Promise.all([
+      this.store.all('checks'),
       this.store.all('declines'),
       this.store.all('drivers'),
       this.store.all('dealers'),
@@ -562,8 +701,8 @@ export class Ev360Service {
       const accepted = theirs.find((o) => o.status === 'accepted');
       return {
         id: r.id, created_at: r.created_at, driver: d.name, type: r.type, vehicle: r.trade_in ? `${r.year} ${r.vehicle}` : null,
-        stage: r.status === 'cancelled' ? ('cancelled' as const) : d.stage, offers: theirs.length, declined: declines.filter((x) => x.request_id === r.id).length, ev: evs.find((e) => e.id === r.ev_id)?.model ?? null,
-        save_month: comparisons.find((c) => c.id === r.id)?.save_month ?? null, dealer: dealers.find((x) => x.id === accepted?.dealer_id)?.name ?? null, handover_at: r.status === 'cancelled' ? null : d.handover_at,
+        stage: r.status === 'cancelled' ? ('cancelled' as const) : d.stage, checking: r.status !== 'cancelled' && !!accepted && needsCheck(d.stage, r.trade_in, checks.find((c) => c.id === accepted.id)), offers: theirs.length, declined: declines.filter((x) => x.request_id === r.id).length, ev: evs.find((e) => e.id === r.ev_id)?.model ?? null,
+        save_month: comparisons.find((c) => c.id === r.id)?.save_month ?? null, dealer: dealers.find((x) => x.id === accepted?.dealer_id)?.name ?? null, handover_at: r.status === 'cancelled' || d.stage === 'accepted' ? null : d.handover_at,
       };
     });
     return {
@@ -578,7 +717,7 @@ export class Ev360Service {
         return { id: d.id, name: d.name, area: d.area, types: d.types, access: a ? (a.active ? 'on' : 'blocked') : 'none' };
       }),
       products: products.sort((a, b) => a.created_at.localeCompare(b.created_at)),
-      evs: evs.sort((a, b) => a.type.localeCompare(b.type) || a.price - b.price),
+      evs: evs.sort((a, b) => a.type.localeCompare(b.type) || a.price - b.price).map((e) => ({ ...e, held: heldCount(e.id, offers) })),
       requests: rows,
       events: events.sort(newestFirst).slice(0, 20),
     };

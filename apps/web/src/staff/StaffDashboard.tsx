@@ -48,7 +48,7 @@ export default function StaffDashboard() {
                 <td className="pr-4">{r.save_month === null ? '–' : `${money(r.save_month)}${t('/month')}`}</td>
                 <td className="pr-4">{r.offers}{r.declined > 0 && ` · ${t('{n} declined', { n: r.declined })}`}</td>
                 <td className="pr-4">{r.dealer ?? '–'}</td>
-                <td className="pr-4"><Tag tone={STAGE[r.stage][1]}>{t(STAGE[r.stage][0])}</Tag></td>
+                <td className="pr-4">{r.checking ? <Tag tone="sun">{t('Vehicle check')}</Tag> : <Tag tone={STAGE[r.stage][1]}>{t(STAGE[r.stage][0])}</Tag>}</td>
                 <td className="whitespace-nowrap">{dateTime(r.created_at)}</td>
               </tr>
             ))}

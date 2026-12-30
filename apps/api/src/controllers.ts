@@ -100,6 +100,24 @@ export class DriverController {
     return this.svc.acceptOffer(driverFrom(auth), offerId);
   }
 
+  @Post('check')
+  @HttpCode(200)
+  bookCheck(@Headers('authorization') auth: string, @Body() body: { at?: unknown }) {
+    return this.svc.bookCheck(driverFrom(auth), body ?? {});
+  }
+
+  @Post('check/agree')
+  @HttpCode(200)
+  agreeCheck(@Headers('authorization') auth: string, @Body() body: { decidedAt?: unknown }) {
+    return this.svc.agreeCheck(driverFrom(auth), body?.decidedAt);
+  }
+
+  @Post('check/leave')
+  @HttpCode(200)
+  leaveDealer(@Headers('authorization') auth: string) {
+    return this.svc.leaveDealer(driverFrom(auth));
+  }
+
   @Post('handover')
   @HttpCode(200)
   handover(@Headers('authorization') auth: string, @Body() body: { at?: unknown }) {
@@ -133,6 +151,24 @@ export class DealerController {
   @HttpCode(200)
   async payment(@Headers('authorization') auth: string, @Param('requestId') requestId: string, @Body() body: { n?: unknown }) {
     return this.svc.recordPayment(await this.svc.dealerFrom(auth), requestId, body?.n);
+  }
+
+  @Post('requests/:requestId/check/confirm')
+  @HttpCode(200)
+  async confirmCheck(@Headers('authorization') auth: string, @Param('requestId') requestId: string, @Body() body: { at?: unknown }) {
+    return this.svc.confirmCheck(await this.svc.dealerFrom(auth), requestId, body?.at);
+  }
+
+  @Post('requests/:requestId/check')
+  @HttpCode(200)
+  async recordCheck(@Headers('authorization') auth: string, @Param('requestId') requestId: string, @Body() body: Record<string, unknown>) {
+    return this.svc.recordCheck(await this.svc.dealerFrom(auth), requestId, body ?? {});
+  }
+
+  @Post('requests/:requestId/visit/cancel')
+  @HttpCode(200)
+  async cancelVisit(@Headers('authorization') auth: string, @Param('requestId') requestId: string, @Body() body: { at?: unknown }) {
+    return this.svc.cancelVisit(await this.svc.dealerFrom(auth), requestId, body?.at);
   }
 
   @Post('requests/:requestId/confirm')

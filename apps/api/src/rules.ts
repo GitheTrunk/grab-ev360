@@ -1,5 +1,5 @@
 // Business rules. Keep them here, not in controllers or the web app, and test every change.
-import type { Driver, Offer, RepaymentProduct, Terms, VType } from './types.js';
+import type { Check, Driver, Ev, Offer, RepaymentProduct, Terms, VType } from './types.js';
 
 export const WORK_DAYS_PER_MONTH = 26;
 /** All loan payments together stay within 30% of daily earnings. A product may be stricter, never looser. */
@@ -122,3 +122,18 @@ export function bestPlan(price: number, tradein: number, type: VType, d: Who, pr
   const all = open.flatMap((p) => p.terms.map((m) => plan(p, m, price, tradein, d)));
   return { plan: withGap(pick(all)), reason: null, need: null };
 }
+
+/** One dealer sees one driver an hour for the vehicle check. The database has the same hour in ev360_book_check. */
+const VISIT_MS = 3_600_000;
+export const tooClose = (a: string, b: string) => Math.abs(new Date(a).getTime() - new Date(b).getTime()) < VISIT_MS;
+
+/** The times this dealer has booked with other drivers. */
+export const visitTimes = (dealerId: string, exceptOffer: string | null, offers: Offer[], checks: Check[]) =>
+  checks
+    .filter((c) => c.id !== exceptOffer && !c.cancelled && !c.result && offers.some((o) => o.id === c.id && o.dealer_id === dealerId && o.status === 'accepted'))
+    .map((c) => c.at)
+    .sort();
+
+export const heldCount = (evId: string, offers: Offer[]) => offers.filter((o) => o.ev_id === evId && o.held).length;
+/** In stock and not held for a driver. */
+export const freeStock = (ev: Ev, offers: Offer[]) => Math.max(0, ev.stock - heldCount(ev.id, offers));

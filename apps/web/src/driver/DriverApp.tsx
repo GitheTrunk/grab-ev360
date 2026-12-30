@@ -5,11 +5,13 @@ import { leave, session } from '../host/bridge';
 import { useAction, useLive } from '../hooks';
 import { useLang, useT } from '../i18n';
 import { cx, ErrorNote } from '../ui';
+import { VehicleCheck } from './VehicleCheck';
 import { Handover, MyEv, Offers, Savings, type ScreenProps } from './screens';
 
 const STEPS = [
   { id: 'savings', label: 'Savings', Screen: Savings, from: ['new', 'requested', 'accepted', 'handover', 'completed'] },
   { id: 'offers', label: 'Offers', Screen: Offers, from: ['requested', 'accepted', 'handover', 'completed'] },
+  { id: 'check', label: 'Vehicle check', Screen: VehicleCheck, from: ['accepted'] },
   { id: 'handover', label: 'Handover', Screen: Handover, from: ['accepted', 'handover'] },
   { id: 'my_ev', label: 'My EV', Screen: MyEv, from: ['completed'] },
 ] as const;
@@ -46,7 +48,7 @@ function Opened() {
 
   if (!v) return <div className="py-20 text-center text-mut">{live.error ? t(live.error) : t('Loading…')}</div>;
 
-  const current = STEPS.find((s) => s.id === (picked ?? START[v.driver.stage]))!;
+  const current = STEPS.find((s) => s.id === (picked ?? (v.needs_check ? 'check' : START[v.driver.stage])))!;
   const props: ScreenProps = {
     v,
     page,
@@ -70,9 +72,9 @@ function Opened() {
   };
 
   const isNew = v.driver.stage === 'new';
-  const title = isNew ? (v.driver.trade_in ? 'Trade in your vehicle' : 'Get your EV') : current.id === 'offers' ? 'Dealer offer' : current.id === 'handover' ? 'Handover' : current.id === 'my_ev' ? 'My EV' : 'Your savings';
+  const title = isNew ? (v.driver.trade_in ? 'Trade in your vehicle' : 'Get your EV') : current.id === 'offers' ? 'Dealer offer' : current.id === 'check' ? 'Vehicle check' : current.id === 'handover' ? 'Handover' : current.id === 'my_ev' ? 'My EV' : 'Your savings';
   const back = isNew ? (page > 1 ? () => setPage(page - 1) : null)
-    : current.id === 'handover' || current.id === 'my_ev' ? () => setPicked('offers')
+    : current.id === 'check' || current.id === 'handover' || current.id === 'my_ev' ? () => setPicked('offers')
     : current.id === 'offers' ? () => setPicked('savings')
     : () => setPicked(null);
 

@@ -52,8 +52,14 @@ const Stat = ({ value, label }: { value: ReactNode; label: string }) => (
 /** What EV360 has to say right now, in one line. */
 function useNews(h: HostHome) {
   const t = useT();
-  const { stage, offers, handover_at, handover_ok, next_payment: pay } = h.ev360;
+  const { stage, offers, handover_at, handover_ok, check, next_payment: pay } = h.ev360;
   if (stage === 'requested') return offers > 0 ? (offers === 1 ? t('An offer is waiting for you') : t('{n} offers are waiting for you', { n: offers })) : t('Dealers are looking at your request');
+  if (h.ev360.cancelled) return t('The dealer cancelled your visit. Pick another time');
+  if (check) {
+    if (check.done) return t('The dealer checked your vehicle. See the result');
+    if (!check.at) return t('Book a day for your vehicle check');
+    return `${t(check.ok ? 'Vehicle check confirmed' : 'Waiting for the dealer to confirm.')} · ${dateTime(check.at)}`;
+  }
   if (stage === 'accepted') return t('Pick a time to collect your EV');
   if (stage === 'handover') return `${t(handover_ok ? 'Handover confirmed' : 'Waiting for the dealer to confirm.')} · ${dateTime(handover_at!)}`;
   if (stage === 'completed' && pay) return pay.late ? t('Payment of {amount} is overdue', { amount: money(pay.amount, true) }) : t('Next payment {amount}, due {date}', { amount: money(pay.amount, true), date: dueDay(pay.due) });
