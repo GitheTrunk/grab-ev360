@@ -3,7 +3,7 @@ import { api, dateTime, day, money, previewCost, type DealerRequest, type Dealer
 import { DECLINED } from '../driver/screens';
 import { useAction, useLive } from '../hooks';
 import { useT } from '../i18n';
-import { CancelVisit, CheckStep } from './CheckStep';
+import { CancelVisit, CheckStep, VisitActions } from './CheckStep';
 import { Button, Card, ErrorNote, Tag, TYPE_NAME, VehiclePhoto } from '../ui';
 
 export const field = 'mt-1 min-h-11 w-full rounded-xl border border-line bg-white px-3 py-2 outline-none focus:border-brand focus:ring-1 focus:ring-brand';
@@ -138,10 +138,14 @@ function RequestCard({ r, onDone }: { r: DealerRequest; onDone: (v: DealerView) 
       {won && full && (r.needs_check || r.stage === 'handover') && <p className="mt-2 rounded-xl bg-sun-light p-3 text-sm">{t('Every EV of this model is held for another driver. Cancel this visit, or wait until one is free')}</p>}
       {won && r.needs_check && <CheckStep r={r} busy={act.busy || full} confirm={() => run(() => api.confirmCheck(r.id, r.check!.at))} onDone={onDone} />}
       {won && r.stage === 'accepted' && !r.needs_check && <p className="mt-2 text-sm text-mut">{t('Waiting for the driver to propose a handover time.')}</p>}
-      {won && r.stage === 'handover' && r.handover_at && (r.handover_ok
-        ? <Button className="mt-3" disabled={act.busy} onClick={() => run(() => api.completeHandover(r.id))}>{t(r.trade_in ? 'EV handed over and old vehicle received' : 'EV handed over')}</Button>
-        : <Button className="mt-3" disabled={act.busy || full} onClick={() => run(() => api.confirmHandover(r.id, r.handover_at!))}>{t('Confirm this time')}</Button>)}
-      {won && r.stage === 'handover' && r.handover_at && <CancelVisit r={r} at={r.handover_at} onDone={onDone} />}
+      {won && r.stage === 'handover' && r.handover_at && (
+        <VisitActions>
+          {r.handover_ok
+            ? <Button disabled={act.busy} onClick={() => run(() => api.completeHandover(r.id))}>{t(r.trade_in ? 'EV handed over and old vehicle received' : 'EV handed over')}</Button>
+            : <Button disabled={act.busy || full} onClick={() => run(() => api.confirmHandover(r.id, r.handover_at!))}>{t('Confirm this time')}</Button>}
+          <CancelVisit r={r} at={r.handover_at} onDone={onDone} />
+        </VisitActions>
+      )}
       <ErrorNote error={act.error && t(act.error)} />
       <Repayments r={r} busy={act.busy} record={(n) => run(() => api.recordPayment(r.id, n))} />
       {r.declined && <p className="mt-2 text-sm text-mut">{t(DECLINED[r.declined.reason])}{r.declined.note && `: ${r.declined.note}`}</p>}

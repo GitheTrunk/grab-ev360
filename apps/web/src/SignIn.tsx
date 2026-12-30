@@ -45,12 +45,5 @@ function SignIn({ role }: { role: WorkRole }) {
 
 /** Shows the page only to someone signed in for it. When the API ends the session, the sign-in form comes back by itself. */
 export function SignedIn({ role, children }: { role: WorkRole; children: ReactNode }) {
-  const t = useT();
-  if (!useWorkToken(role)) return <SignIn role={role} />;
-  return (
-    <>
-      {children}
-      <div className="mt-6 text-center"><button className="min-h-11 px-4 font-semibold text-mut underline" onClick={() => work.set(role, null)}>{t('Sign out')}</button></div>
-    </>
-  );
+  return useWorkToken(role) ? <>{children}</> : <SignIn role={role} />;
 }

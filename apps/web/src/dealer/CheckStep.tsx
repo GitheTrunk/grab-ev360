@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useState, type ReactNode } from 'react';
 import { api, dateTime, money, previewCost, type CheckReason, type DealerRequest, type DealerView } from '../api';
 import { DECLINED } from '../driver/screens';
 import { useAction } from '../hooks';
@@ -38,7 +38,7 @@ function ResultForm({ r, onDone, onClose }: { r: DealerRequest; onDone: (v: Deal
         if (next) onDone(next);
       }}
     >
-      <b>{t('What did you find?')}</b>
+      <b className="block">{t('What did you find?')}</b>
       <div className="flex gap-2">
         {([['trade_in', 'Take it as a trade-in'], ['keep', 'The driver keeps it']] as const).map(([id, label]) => (
           <button key={id} type="button" aria-pressed={result === id} onClick={() => setResult(id)} className={cx('min-h-11 flex-1 rounded-xl border bg-white px-2 font-semibold', result === id ? 'border-brand-dark text-brand-dark ring-1 ring-brand-dark' : 'border-line text-mut')}>{t(label)}</button>
@@ -76,14 +76,17 @@ function ResultForm({ r, onDone, onClose }: { r: DealerRequest; onDone: (v: Deal
   );
 }
 
+/** The main step fills the row, with Cancel beside it. */
+export const VisitActions = ({ children }: { children: ReactNode }) => <div className="flex flex-wrap items-start gap-x-2 [&>button]:mt-3 [&>button.w-full]:w-auto [&>button.w-full]:min-w-40 [&>button.w-full]:flex-1">{children}</div>;
+
 /** The dealer cannot make it, or the driver did not come. The driver may pick another time, and the EV is free for others. */
 export function CancelVisit({ r, at, onDone }: { r: DealerRequest; at: string; onDone: (v: DealerView) => void }) {
   const t = useT();
   const act = useAction();
   const [sure, setSure] = useState(false);
-  if (!sure) return <button className="mt-1 min-h-11 w-full text-sm font-semibold text-mut underline" onClick={() => setSure(true)}>{t('Cancel this visit')}</button>;
+  if (!sure) return <Button variant="white" className="w-auto grow border border-line sm:grow-0" onClick={() => setSure(true)}>{t('Cancel this visit')}</Button>;
   return (
-    <div className="mt-3 space-y-2 rounded-xl border border-line p-3 text-sm">
+    <div className="mt-3 w-full space-y-2 rounded-xl border border-line p-3 text-sm">
       <p>{t(r.held ? 'The driver can pick another time. The EV held for them can go to another driver.' : 'The driver can pick another time.')}</p>
       <ErrorNote error={act.error && t(act.error)} />
       <div className="flex gap-2">
@@ -103,7 +106,6 @@ export function CheckStep({ r, busy, confirm, onDone }: { r: DealerRequest; busy
   return (
     <div className="mt-2">
       <div className="text-sm">{t(c.ok ? 'Vehicle check confirmed' : 'The driver wants to bring the vehicle')}: <b>{dateTime(c.at)}</b></div>
-      {!c.ok && <Button className="mt-3" disabled={busy} onClick={confirm}>{t('Confirm this time')}</Button>}
       {c.ok && (!c.result || edit) && <ResultForm r={r} onDone={(v) => { setEdit(false); onDone(v); }} onClose={edit ? () => setEdit(false) : undefined} />}
       {c.result && !edit && (
         <div className="mt-3 space-y-2 rounded-xl bg-paper p-3 text-sm">
@@ -112,7 +114,10 @@ export function CheckStep({ r, busy, confirm, onDone }: { r: DealerRequest; busy
           <Button variant="ghost" onClick={() => setEdit(true)}>{t('Change the result')}</Button>
         </div>
       )}
-      <CancelVisit r={r} at={c.at} onDone={onDone} />
+      <VisitActions>
+        {!c.ok && <Button disabled={busy} onClick={confirm}>{t('Confirm this time')}</Button>}
+        <CancelVisit r={r} at={c.at} onDone={onDone} />
+      </VisitActions>
     </div>
   );
 }
