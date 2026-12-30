@@ -643,6 +643,8 @@ test('sign-in: on a server the local password never works and staff need a long 
     await assert.rejects(svc.signIn({ role: 'staff', password: '' }), /Wrong/);
     await assert.rejects(svc.dealerFrom(local), /Sign in/);
   });
+  await withEnv(server({ STAFF_PASSWORD: ' a long enough one\n' }), () => svc.signIn({ role: 'staff', password: 'a long enough one' })); // pasted with a space and a line end
+  await withEnv(server({ STAFF_PASSWORD: 'short       ' }), () => assert.rejects(svc.signIn({ role: 'staff', password: 'short' }), /Wrong/, 'spaces do not make it longer'));
   await withEnv(server({ STAFF_PASSWORD: 'short' }), () => assert.rejects(svc.signIn({ role: 'staff', password: 'short' }), /Wrong/));
   let session;
   await withEnv(server({ STAFF_PASSWORD: 'a long enough one' }), async () => {

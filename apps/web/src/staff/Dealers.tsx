@@ -35,7 +35,7 @@ export function Dealers({ dealers, onDone }: { dealers: StaffView['dealers']; on
             <div className="mt-3 flex flex-wrap items-center gap-x-6 gap-y-3 rounded-xl bg-brand-light p-4">
               <div><div className="text-xs text-mut">{t('Dealer code')}</div><b className="font-mono">{made.code}</b></div>
               <div><div className="text-xs text-mut">{t('Password')}</div><b className="font-mono text-lg">{made.password}</b></div>
-              <Button variant="white" className="w-auto" onClick={async () => { try { await navigator.clipboard.writeText(`${made.code}\n${made.password}`); setCopied(true); } catch { /* the text is on screen */ } }}>{t(copied ? 'Copied' : 'Copy')}</Button>
+              <Button variant="white" className="w-auto" onClick={async () => { try { await navigator.clipboard.writeText(made.password); setCopied(true); } catch { /* the text is on screen */ } }}>{t(copied ? 'Copied' : 'Copy password')}</Button>
               <p className="basis-full text-sm text-brand-dark">{t('Shown only now. Pass it on before you leave this page.')}</p>
             </div>
           )}
