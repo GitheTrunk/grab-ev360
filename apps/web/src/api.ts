@@ -45,7 +45,12 @@ export type TrialStatus = 'requested' | 'confirmed' | 'finished' | 'cancelled';
 interface TrialBase { id: string; model: string; type: VType; start_day: string; end_day: string; status: TrialStatus; code: string | null }
 export interface DriverTrial extends TrialBase { ev_id: string; dealer: string | null; area: string | null }
 export interface DealerTrial extends TrialBase { started: boolean }
-export interface Answer { answer: string; topic: string | null; known: boolean; ai: boolean; app: boolean; sources: Source[]; guide: string | null; suggestions: string[] }
+export interface Answer { answer: string; topic: string | null; known: boolean; ai: boolean; app: boolean; mine: boolean; plans: FoundPlan[]; sources: Source[]; guide: string | null; suggestions: string[] }
+/** A plan the assistant found: the same numbers as on the plan page. days: how many of the driver's working days one charge covers. */
+export interface FoundPlan {
+  ev_id: string; product_id: string; type: VType; model: string; price: number; range_km: number; covers_day: boolean | null;
+  monthly: number; months: number; daily: number; cash_down: number; save_month: number; needs_approval: boolean; days: { ok: number; of: number } | null;
+}
 export interface Source { name: string; date: string; url: string }
 interface GuideText { title: string; short: string; points: string[] }
 export interface Help {

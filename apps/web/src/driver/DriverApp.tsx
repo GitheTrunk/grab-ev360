@@ -98,7 +98,7 @@ function Opened() {
       </header>
       {(action.error ?? live.error) && <div className="px-5 pt-2"><ErrorNote error={t((action.error ?? live.error)!)} /></div>}
       <current.Screen {...props} />
-      {helping && <HelpCenter onClose={() => setHelping(false)} onLost={() => setEnded(true)} />}
+      {helping && <HelpCenter onClose={() => setHelping(false)} onPlan={(ev, product) => { setEvId(ev); setProductId(product); setPicked(null); setPage(3); setHelping(false); window.scrollTo(0, 0); }} onLost={() => setEnded(true)} />}
     </div>
   );
 }

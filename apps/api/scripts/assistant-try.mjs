@@ -26,7 +26,7 @@ for (const q of questions) for (const lang of ['en', 'km']) {
   const same = r.topic === q.topic;
   if (!same) count.other++;
   console.log(`\n${r.ai ? 'AI' : 'our text'} · ${ms} ms${same ? '' : ` · CHECK: used "${r.topic}", expected "${q.topic}"`}\nQ: ${q[lang]}\nA: ${r.answer}`);
-  // Stays under our own limit of 30 questions a minute.
+  // Stays under our own limit: 60 calls to the model a minute, up to 2 for a question.
   await wait(Math.max(0, 2100 - ms));
 }
 times.sort((a, b) => a - b);

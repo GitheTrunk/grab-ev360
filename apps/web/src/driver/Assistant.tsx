@@ -1,12 +1,36 @@
 import { useEffect, useRef, useState } from 'react';
-import { api, NoSession, type Answer } from '../api';
+import { api, money, NoSession, type Answer, type FoundPlan } from '../api';
 import { useLang, useT } from '../i18n';
-import { cx } from '../ui';
+import { cx, VehiclePhoto } from '../ui';
 import { Sources } from './Sources';
 
 export interface Line { me: boolean; text: string; from?: Answer }
 
-const START = ['How much can I save with an EV?', 'Where can I charge?', 'How do I charge safely at home?', 'Can I try an EV first?'];
+const START = ['Which EV suits me best?', 'What is the lowest monthly payment?', 'Is the range enough for my days?', 'Where can I charge?'];
+
+/** A plan the assistant found. The button opens the plan page with this EV and down payment chosen. */
+function PlanCard({ p, onPick }: { p: FoundPlan; onPick: () => void }) {
+  const t = useT();
+  return (
+    <li className="rounded-2xl border border-line bg-white p-3">
+      <div className="flex items-center gap-3">
+        <VehiclePhoto type={p.type} className="h-14 w-20 shrink-0" />
+        <div className="min-w-0 flex-1">
+          <b className="block font-semibold">{p.model}</b>
+          <span className="text-lg font-bold text-brand-dark">{money(p.monthly)}<span className="text-sm font-medium">{t('/month')}</span></span>
+          <span className="text-sm text-mut"> · {t('{n} months', { n: p.months })}</span>
+        </div>
+      </div>
+      <ul className="space-y-1 pt-2 text-sm">
+        <li>{p.cash_down > 0 ? t('{amount} cash at the start', { amount: money(p.cash_down) }) : t('No cash to pay at the start')}</li>
+        {p.save_month > 0 && <li>{t('Saves about {amount} a month on petrol and service', { amount: money(p.save_month) })}</li>}
+        {p.days && <li className={cx(p.covers_day === false && 'font-semibold text-sun-dark')}>{t('One charge covers {ok} of your last {of} working days', { ok: p.days.ok, of: p.days.of })}</li>}
+        {p.needs_approval && <li className="text-mut">{t('Needs approval from a finance partner')}</li>}
+      </ul>
+      <button onClick={onPick} className="mt-3 min-h-11 w-full rounded-xl bg-brand-dark px-4 font-semibold text-white">{t('See this plan')}</button>
+    </li>
+  );
+}
 
 export function AskBox({ onAsk, busy }: { onAsk: (q: string) => void; busy?: boolean }) {
   const t = useT();
@@ -21,10 +45,10 @@ export function AskBox({ onAsk, busy }: { onAsk: (q: string) => void; busy?: boo
 }
 
 /** The chat inside the Help Center. Answers come from the API, from our own data. The Help Center holds the lines until it closes. */
-export function Assistant({ lines, setLines, first, onFirst, onGuide, onLost }: {
+export function Assistant({ lines, setLines, first, onFirst, onGuide, onPlan, onLost }: {
   lines: Line[]; setLines: (change: (x: Line[]) => Line[]) => void;
   /** A question typed on the Help Center's first page. */
-  first: string | null; onFirst: () => void; onGuide: (id: string) => void; onLost: () => void;
+  first: string | null; onFirst: () => void; onGuide: (id: string) => void; onPlan: (evId: string, productId: string) => void; onLost: () => void;
 }) {
   const t = useT();
   const { lang } = useLang();
@@ -64,7 +88,8 @@ export function Assistant({ lines, setLines, first, onFirst, onGuide, onLost }: 
         {lines.map((x, i) => (
           <div key={i} className={cx('w-fit max-w-[88%] rounded-2xl p-3 break-words', x.me ? 'ml-auto rounded-tr-md bg-brand-dark text-white' : 'rounded-tl-md bg-paper')}>
             <p>{x.text}</p>
-            {x.from?.known && <Sources app={x.from.app} list={x.from.sources} ai={x.from.ai} />}
+            {!!x.from?.plans.length && <ul className="space-y-2 pt-3">{x.from.plans.map((p) => <PlanCard key={p.ev_id} p={p} onPick={() => onPlan(p.ev_id, p.product_id)} />)}</ul>}
+            {x.from?.known && <Sources app={x.from.app} mine={x.from.mine} list={x.from.sources} ai={x.from.ai} />}
             {x.from?.guide && <button onClick={() => onGuide(x.from!.guide!)} className="mt-1 min-h-11 text-sm font-semibold text-brand-dark underline">{t('Read the full guide')}</button>}
           </div>
         ))}

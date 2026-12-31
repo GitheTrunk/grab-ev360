@@ -1,5 +1,6 @@
 import { BadRequestException, Inject, Injectable, NotFoundException, UnauthorizedException } from '@nestjs/common';
 import { randomInt, randomUUID } from 'node:crypto';
+import { readDays } from './records.js';
 import { answer, help, type Facts } from './assistant.js';
 import { balance, bestPlan, cashDown, dailyPayment, dayInCambodia, dueOn, isAffordable, monthlyPayment, monthsToAfford, planOptions, SAFE_PCT, safeLimit, totalFee, tradeinByYear, tradeinCredit, WORK_DAYS_PER_MONTH, freeStock, heldCount, visitTimes } from './rules.js';
 import { checkPassword, GuessGuard, hashPassword, LOCAL_PASSWORD, makePassword, production, sameText, staffPassword, staffVersion } from './passwords.js';
@@ -408,13 +409,16 @@ export class Ev360Service {
 
   /** What the assistant and the Help Center may say about this driver and the EVs in stock. */
   private async facts(driverId: string): Promise<Facts> {
-    const [v, products, prices, evs, offers] = await Promise.all([this.driverView(driverId), this.store.all('products'), this.store.all('energy_prices'), this.store.all('evs'), this.store.all('offers')]);
+    const [v, days, products, prices, evs, offers] = await Promise.all([this.driverView(driverId), this.store.all('driver_days'), this.store.all('products'), this.store.all('energy_prices'), this.store.all('evs'), this.store.all('offers')]);
     const price = prices.find((p) => p.id === 'current')!;
     const own = v.evs.filter((e) => e.type === v.driver.type);
     const ev = v.ev ?? own.find((e) => e.plan?.fits && e.covers_day !== false) ?? own[0] ?? null;
     return {
       products: products.filter((p) => p.active), evs: evs.filter((e) => freeStock(e, offers) > 0), kwh: Number(price.kwh), type: v.driver.type, km_day: v.usage?.km_day ?? null, cap: v.cap, ev,
       paying: v.accepted && { monthly: v.accepted.monthly, months: v.accepted.months, next: v.my_ev?.next ?? null }, trial_days: TRIAL_DAYS,
+      records: readDays(days.filter((x) => x.driver_id === driverId)),
+      status: { stage: v.driver.stage, offers: v.offers.length, lowest: v.offers.length ? Math.min(...v.offers.map((o) => o.monthly)) : null },
+      choosing: v.driver.stage === 'new' ? v.evs : null,
     };
   }
 

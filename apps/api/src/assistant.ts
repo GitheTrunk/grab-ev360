@@ -4,8 +4,10 @@
 // When neither has an answer, the assistant says so. Never write a claim about batteries, brands or places here: it
 // belongs in knowledge/, with a source the team has checked.
 import { phrase } from './assistant-model.js';
+import { findPlans, readWish, readWishWithAi, sayFound, type EvPlans, type Found, type Wish } from './finder.js';
+import { daysCovered, type Records } from './records.js';
 import { GUIDES, type Guide, type Source } from './knowledge.js';
-import type { Ev, RepaymentProduct, VType } from './types.js';
+import type { Ev, RepaymentProduct, DriverStage, VType } from './types.js';
 
 export type Lang = 'en' | 'km';
 
@@ -25,6 +27,9 @@ export interface Facts {
   ev: Choice | null; // the one asked for, or the one that suits this driver
   paying: { monthly: number; months: number; next: { due: string; amount: number } | null } | null;
   trial_days: number;
+  records: Records | null; // this driver's own working days
+  status: { stage: DriverStage; offers: number; lowest: number | null };
+  choosing: EvPlans[] | null; // every EV with its plans, while the driver can still choose one
 }
 
 interface Topic {
@@ -32,14 +37,64 @@ interface Topic {
   q: Record<Lang, string>; // the question, as shown to the driver
   words: Record<Lang, string[]>; // what people may write. English matches from the start of a word.
   a: (f: Facts) => Record<Lang, string>;
-  personal?: boolean; // holds this driver's numbers, so it never goes to an outside AI model
+  personal?: boolean; // holds this driver's numbers: an outside AI model gets them only with ASSISTANT_DRIVER_DATA=true
+  records?: boolean; // comes from the driver's own working days
+  detail?: (f: Facts) => string; // more for the AI model to read, in English
 }
 
 const usd = (n: number) => `$${n.toLocaleString('en-US', Number.isInteger(n) ? {} : { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
 const uniq = (xs: number[]) => [...new Set(xs)].sort((a, b) => a - b);
 const list = (xs: (string | number)[], and: string) => (xs.length < 2 ? String(xs[0] ?? '') : `${xs.slice(0, -1).join(', ')} ${and} ${xs.at(-1)}`);
 
+const NO_RECORDS = { en: 'I have no record of your working days yet, so I cannot say.', km: 'ខ្ញុំមិនទាន់មានកំណត់ត្រាថ្ងៃធ្វើការរបស់អ្នកទេ ដូច្នេះខ្ញុំមិនអាចប្រាប់បានទេ។' };
+
 const RULES: Topic[] = [
+  {
+    id: 'myrange', personal: true, records: true,
+    q: { en: 'Is the range enough for my days?', km: 'តើចម្ងាយ EV គ្រប់គ្រាន់សម្រាប់ថ្ងៃធ្វើការរបស់ខ្ញុំទេ?' },
+    words: { en: ['enough for my', 'range enough', 'enough range', 'run out', 'busiest day', 'longest day', 'cover my', 'whole day', 'all day'], km: ['គ្រប់គ្រាន់', 'អស់ថ្ម', 'អស់ថ្មទេ', 'តើអស់ថ្ម', 'ពេញមួយថ្ងៃ', 'មួយថ្ងៃពេញ'] },
+    a: ({ records: r, evs, type }) => {
+      const mine = evs.filter((e) => e.type === type).sort((a, b) => a.range_km - b.range_km);
+      if (!r || !mine.length) return NO_RECORDS;
+      const each = mine.map((e) => ({ model: e.model, km: e.range_km, ok: daysCovered(r, e.range_km) }));
+      return {
+        en: `In your last ${r.n} working days you drove about ${r.avg.km} km a day, and ${r.top.km} km on the longest day. One full charge is enough for: ${each.map((e) => `${e.model} (${e.km} km), ${e.ok} of ${r.n} days`).join('; ')}. Real range can be lower than the maker says, so try the EV first.`,
+        km: `ក្នុង ${r.n} ថ្ងៃធ្វើការចុងក្រោយ អ្នកបើកប្រហែល ${r.avg.km} គ.ម ក្នុងមួយថ្ងៃ ហើយ ${r.top.km} គ.ម នៅថ្ងៃដែលឆ្ងាយជាងគេ។ ការសាកពេញម្តងគ្រប់គ្រាន់សម្រាប់៖ ${each.map((e) => `${e.model} (${e.km} គ.ម) ${e.ok} ថ្ងៃ ក្នុងចំណោម ${r.n} ថ្ងៃ`).join('; ')}។ ចម្ងាយពិតអាចតិចជាងអ្វីដែលអ្នកផលិតប្រាប់ ដូច្នេះសូមសាកល្បង EV មុន។`,
+      };
+    },
+  },
+  {
+    id: 'mydays', personal: true, records: true,
+    q: { en: 'How much do I drive and earn?', km: 'តើខ្ញុំបើកបរ និងរកបានប៉ុន្មាន?' },
+    words: { en: ['do i earn', 'did i earn', 'do i make', 'did i make', 'my earnings', 'my income', 'do i drive', 'did i drive', 'my trips', 'my best day', 'my records', 'last week', 'this week'], km: ['រកបានប៉ុន្មាន', 'ចំណូលរបស់ខ្ញុំ', 'ខ្ញុំរកបាន', 'ខ្ញុំបើកបានប៉ុន្មាន', 'សប្តាហ៍មុន', 'សប្តាហ៍នេះ'] },
+    a: ({ records: r }) => (!r ? NO_RECORDS : {
+      en: `In your last ${r.n} working days: about ${r.avg.trips} trips, ${r.avg.km} km and ${usd(r.avg.earnings)} a day before petrol. Your best day was ${usd(r.top.earnings)}. In the last ${r.week.n} working days you earned ${usd(r.week.earnings)} and drove ${r.week.km} km.`,
+      km: `ក្នុង ${r.n} ថ្ងៃធ្វើការចុងក្រោយ៖ ប្រហែល ${r.avg.trips} ជើង ${r.avg.km} គ.ម និង ${usd(r.avg.earnings)} ក្នុងមួយថ្ងៃ មុនដកថ្លៃសាំង។ ថ្ងៃល្អបំផុតរបស់អ្នកគឺ ${usd(r.top.earnings)}។ ក្នុង ${r.week.n} ថ្ងៃធ្វើការចុងក្រោយ អ្នករកបាន ${usd(r.week.earnings)} និងបើក ${r.week.km} គ.ម។`,
+    }),
+    detail: ({ records: r }) => (r ? `Each working day, the latest first: ${r.days.map((x) => `day ${x.day}: ${x.trips} trips, ${x.km} km, earned ${usd(x.earnings)}, petrol ${usd(x.fuel)}`).join('; ')}` : ''),
+  },
+  {
+    id: 'myfuel', personal: true, records: true,
+    q: { en: 'How much do I spend on petrol?', km: 'តើខ្ញុំចំណាយលើសាំងប៉ុន្មាន?' },
+    words: { en: ['spend on petrol', 'spend on fuel', 'spend on gas', 'spend for petrol', 'petrol do i', 'fuel do i', 'my petrol', 'my fuel'], km: ['ចំណាយលើសាំង', 'ចំណាយសាំង', 'ថ្លៃសាំងរបស់ខ្ញុំ', 'ចាក់សាំងអស់'] },
+    a: ({ records: r, ev }) => (!r ? NO_RECORDS : {
+      en: `About ${usd(r.avg.fuel)} a working day: ${usd(r.total.fuel)} in your last ${r.n} working days. That is an estimate from the kilometres you drove.${ev && ev.savings.save_month > 0 ? ` With the ${ev.model} you could save about ${usd(ev.savings.save_month)} a month, before any repayment.` : ''}`,
+      km: `ប្រហែល ${usd(r.avg.fuel)} ក្នុងមួយថ្ងៃធ្វើការ៖ ${usd(r.total.fuel)} ក្នុង ${r.n} ថ្ងៃធ្វើការចុងក្រោយ។ នេះជាការប៉ាន់ស្មានពីចំនួនគីឡូម៉ែត្រដែលអ្នកបានបើក។${ev && ev.savings.save_month > 0 ? ` ជាមួយ ${ev.model} អ្នកអាចសន្សំប្រហែល ${usd(ev.savings.save_month)} ក្នុងមួយខែ មិនទាន់គិតការបង់រំលស់ទេ។` : ''}`,
+    }),
+  },
+  {
+    id: 'mystatus', personal: true,
+    q: { en: 'Where am I in the process?', km: 'តើខ្ញុំដល់ជំហានណាហើយ?' },
+    words: { en: ['where am i', 'my status', 'my request', 'my offer', 'any offer', 'offers do i', 'next step', 'what do i do now', 'what should i do now'], km: ['ដល់ជំហានណា', 'សំណើរបស់ខ្ញុំ', 'ការផ្តល់ជូនប៉ុន្មាន', 'ធ្វើអ្វីបន្ទាប់', 'ជំហានបន្ទាប់'] },
+    a: ({ status: s }) => {
+      if (s.stage === 'new') return { en: 'You have not asked for offers yet. Choose your EV and a repayment plan, then send your request to dealers.', km: 'អ្នកមិនទាន់បានស្នើសុំការផ្តល់ជូនទេ។ សូមជ្រើសរើស EV និងគម្រោងបង់រំលស់ រួចផ្ញើសំណើទៅអ្នកលក់។' };
+      if (s.stage === 'requested') return s.offers
+        ? { en: `Your request is with dealers. Offers so far: ${s.offers}.${s.lowest !== null ? ` The lowest is ${usd(s.lowest)} a month.` : ''} Compare them, then accept one.`, km: `សំណើរបស់អ្នកបានទៅដល់អ្នកលក់ហើយ។ ការផ្តល់ជូនដល់ពេលនេះ៖ ${s.offers}។${s.lowest !== null ? ` ទាបបំផុតគឺ ${usd(s.lowest)} ក្នុងមួយខែ។` : ''} សូមប្រៀបធៀប រួចទទួលយកមួយ។` }
+        : { en: 'Your request is with dealers. There is no offer yet.', km: 'សំណើរបស់អ្នកបានទៅដល់អ្នកលក់ហើយ។ មិនទាន់មានការផ្តល់ជូនទេ។' };
+      if (s.stage === 'completed') return { en: 'You have your EV. Your payments are on the page "My EV".', km: 'អ្នកបានទទួល EV ហើយ។ ការបង់ប្រាក់របស់អ្នកនៅលើទំព័រ «EV របស់ខ្ញុំ»។' };
+      return { en: 'You accepted an offer. Next, agree with the dealer on the vehicle check, if you trade in, and on the handover. The app shows which one comes now.', km: 'អ្នកបានទទួលយកការផ្តល់ជូនហើយ។ បន្ទាប់ សូមព្រមព្រៀងជាមួយអ្នកលក់លើការពិនិត្យយានយន្ត បើអ្នកប្តូរយានយន្តចាស់ និងលើការប្រគល់។ កម្មវិធីបង្ហាញថាត្រូវធ្វើអ្វីឥឡូវនេះ។' };
+    },
+  },
   {
     id: 'saving', personal: true,
     q: { en: 'How much can I save with an EV?', km: 'តើខ្ញុំអាចសន្សំបានប៉ុន្មានជាមួយ EV?' },
@@ -103,7 +158,7 @@ const RULES: Topic[] = [
   {
     id: 'range',
     q: { en: 'How far can the EVs go on one charge?', km: 'តើ EV អាចបើកបានឆ្ងាយប៉ុណ្ណាក្នុងការសាកមួយលើក?' },
-    words: { en: ['range', 'how far', 'distance', 'km', 'kilomet', 'one charge', 'full charge', 'run out'], km: ['ចម្ងាយ', 'ឆ្ងាយប៉ុណ្ណា', 'គីឡូម៉ែត្រ', 'គ.ម', 'អស់ថ្ម'] },
+    words: { en: ['range', 'how far', 'distance', 'km', 'kilomet', 'one charge', 'full charge'], km: ['ចម្ងាយ', 'ឆ្ងាយប៉ុណ្ណា', 'គីឡូម៉ែត្រ', 'គ.ម'] },
     a: ({ evs, type }) => {
       const mine = evs.filter((e) => e.type === type).sort((a, b) => a.range_km - b.range_km);
       if (!mine.length) return { en: 'No EV of your type is in stock right now.', km: 'ឥឡូវនេះ គ្មាន EV ប្រភេទរបស់អ្នកក្នុងស្តុកទេ។' };
@@ -190,13 +245,14 @@ export const TOPICS: (Topic & { guide?: Guide })[] = [
   ...GUIDES.map((g) => ({ id: g.id, q: { en: g.en.title, km: g.km.title }, words: g.words, a: () => ({ en: text(g, 'en'), km: text(g, 'km') }), guide: g })),
 ];
 
-const FIRST = ['saving', 'plan', 'trial', 'chargecost', 'limit', 'tradein'];
+const FIRST = ['myrange', 'saving', 'plan', 'trial', 'chargecost', 'limit', 'tradein'];
 // What fits after an answer about EVs themselves.
 const NEXT: Record<string, string[]> = {
   chargeplace: ['chargesafe', 'chargecost', 'swap'], chargesafe: ['chargeplace', 'danger', 'chargecost'], danger: ['chargesafe', 'battery', 'trialweek'],
   swap: ['fuelprice', 'chargeplace', 'battery'], battery: ['danger', 'chargesafe', 'trialweek'], market: ['range', 'trial', 'register'],
   fuelprice: ['saving', 'chargecost', 'swap'], trial: ['trialweek', 'range', 'chargeplace'], trialweek: ['trial', 'range', 'chargesafe'],
-  range: ['trialweek', 'chargeplace', 'chargecost'], chargecost: ['fuelprice', 'chargeplace', 'chargesafe'], saving: ['fuelprice', 'plan', 'trial'],
+  myrange: ['trial', 'chargeplace', 'saving'], mydays: ['myfuel', 'myrange', 'saving'], myfuel: ['saving', 'chargecost', 'myrange'], mystatus: ['steps', 'bring', 'cancel'],
+  range: ['myrange', 'trialweek', 'chargeplace', 'chargecost'], chargecost: ['fuelprice', 'chargeplace', 'chargesafe'], saving: ['fuelprice', 'plan', 'trial'],
 };
 const UNKNOWN: Record<Lang, string> = {
   en: 'I do not have an answer to that in our data, so I will not guess. Try one of these questions, or ask the dealer.',
@@ -224,27 +280,52 @@ export function find(question: string): (typeof TOPICS)[number] | null {
 const from = (used: (typeof TOPICS)[number][]) => {
   const seen = new Map<string, Source>();
   for (const t of used) for (const x of t.guide?.sources ?? []) seen.set(x.url || x.name, x);
-  return { app: used.some((t) => !t.guide), sources: [...seen.values()], guide: used.find((t) => t.guide)?.id ?? null };
+  return { app: used.some((t) => !t.guide && !t.records), mine: used.some((t) => t.records), sources: [...seen.values()], guide: used.find((t) => t.guide)?.id ?? null };
 };
+
+/** Questions that find plans. The web app shows them too, so each must be understood without an AI model. */
+export const FIND: Record<Lang, string>[] = [
+  { en: 'Which EV suits me best?', km: 'តើ EV ណាល្អសម្រាប់ខ្ញុំ?' },
+  { en: 'What is the lowest monthly payment?', km: 'តើការបង់ប្រចាំខែទាបបំផុតប៉ុន្មាន?' },
+  { en: 'Can I start with no down payment?', km: 'តើខ្ញុំអាចចាប់ផ្តើមដោយមិនបង់ប្រាក់កក់បានទេ?' },
+];
 
 export async function answer(question: string, lang: Lang, facts: Facts) {
   const topic = find(question);
   const suggest = (id?: string) => [...(NEXT[id ?? ''] ?? []), ...FIRST].filter((x, i, all) => x !== id && all.indexOf(x) === i).slice(0, 3).map((x) => TOPICS.find((t) => t.id === x)!.q[lang]);
-  // A question from our own list, about this driver's numbers or about danger gets our own text, never an AI model's.
+  const none = { app: false, mine: false, sources: [] as Source[], guide: null as string | null, plans: [] as Found[] };
+  // A question from our own list or about danger gets our own text, never an AI model's.
   const listed = topic && [topic.q.en, topic.q.km].some((x) => clean(x) === clean(question));
-  if (!listed && !topic?.personal && !topic?.guide?.urgent) {
-    const open = TOPICS.filter((t) => !t.personal);
-    const said = await phrase(question, lang, open.map((t) => [t.q[lang], t.a(facts)[lang], ...(t.guide?.[lang].points ?? [])].join('\n')));
+  const own = !!listed || !!topic?.guide?.urgent;
+
+  const show = (wish: Wish, ai: boolean) => {
+    const found = findPlans(wish, facts.choosing!, facts.type, facts.records);
+    return { answer: sayFound(wish, found, facts.cap)[lang], topic: 'find', known: true, ai, ...none, app: true, mine: !!facts.records, plans: found.plans, suggestions: [...FIND.map((x) => x[lang]).filter((x) => clean(x) !== clean(question)), TOPICS.find((t) => t.id === 'trial')!.q[lang]].slice(0, 3) };
+  };
+  const wish = own || !facts.choosing ? null : readWish(clean(question));
+  if (wish) return show(wish, false);
+
+  if (!own) {
+    // With this setting the model may also read this driver's numbers, looked up for this one question. Never the name,
+    // the id or a dealer. Off unless the host says so: real drivers must agree to it first.
+    const theirs = process.env.ASSISTANT_DRIVER_DATA === 'true';
+    const open = TOPICS.filter((t) => theirs || !t.personal);
+    const [said, wanted] = await Promise.all([
+      // Without the driver's numbers it cannot answer about them.
+      topic?.personal && !theirs ? null : phrase(question, lang, open.map((t) => [t.q[lang], t.a(facts)[lang], ...(t.guide?.[lang].points ?? []), t.detail?.(facts) ?? ''].join('\n'))),
+      facts.choosing ? readWishWithAi(question, clean(question)) : null,
+    ]);
+    if (wanted) return show(wanted, true);
     if (said) {
       const used = said.used.map((i) => open[i]!);
-      return { answer: said.text, topic: used[0]!.id, known: true, ai: true, ...from(used), suggestions: suggest(used[0]!.id) };
+      return { answer: said.text, topic: used[0]!.id, known: true, ai: true, ...none, ...from(used), suggestions: suggest(used[0]!.id) };
     }
   }
-  if (!topic) return { answer: UNKNOWN[lang], topic: null, known: false, ai: false, app: false, sources: [] as Source[], guide: null, suggestions: suggest() };
-  return { answer: topic.a(facts)[lang], topic: topic.id, known: true, ai: false, ...from([topic]), suggestions: suggest(topic.id) };
+  if (!topic) return { answer: UNKNOWN[lang], topic: null, known: false, ai: false, ...none, suggestions: suggest() };
+  return { answer: topic.a(facts)[lang], topic: topic.id, known: true, ai: false, ...none, ...from([topic]), suggestions: suggest(topic.id) };
 }
 
-const FAQ_ORDER = ['trial', 'oldloan', 'tradein', 'limit', 'plan', 'saving'];
+const FAQ_ORDER = ['trial', 'oldloan', 'myrange', 'tradein', 'limit', 'plan', 'saving'];
 /** Everything the Help Center shows, in both languages. */
 export function help(facts: Facts) {
   const at = (id: string) => { const i = FAQ_ORDER.indexOf(id); return i < 0 ? FAQ_ORDER.length : i; };

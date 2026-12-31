@@ -26,6 +26,7 @@ A1 and A2 hold up the most other work, so give them an owner first. If time runs
 | Vehicle check, 30 Dec | With a trade-in, the driver books a day for the dealer to check the old vehicle. The dealer takes it at a final value or lets the driver keep it, and the driver agrees or chooses another dealer. One driver an hour for each dealer, and one EV is held from the confirmed visit |
 | Trello, Sprint 2, 30 Dec | Free 7-day trial (book, confirm, code, finish), EV Assistant in Khmer and English from our own data |
 | Trello, Sprint 2, 30 Dec | Help Center with 9 EV guides, common questions and the EV Assistant inside. Sources in `knowledge/`, 20 test questions |
+| Trello, Sprint 2, 31 Dec | EV Assistant finds real plans for a wish and answers from the driver's own working days. Optional AI model |
 | Trello, Sprint 1 | Repayment products set by staff, EV choice with stock, saved comparisons, dealer confirms and completes the handover |
 
 ## A. Backend: `apps/api`

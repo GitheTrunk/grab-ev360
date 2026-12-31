@@ -905,7 +905,7 @@ test('EV Assistant: an AI model may only word our own texts, and never sees the 
     assert.ok(!('reasoning_effort' in JSON.parse(sent[0][1])));
     process.env.ASSISTANT_EFFORT = 'low';
     await ask('may I borrow one for some days');
-    assert.equal(JSON.parse(sent[1][1]).reasoning_effort, 'low');
+    assert.equal(JSON.parse(sent.at(-1)[1]).reasoning_effort, 'low');
     const { driver } = await svc.driverView(DRIVER);
     assert.ok(!sent[0][1].includes(driver.name) && !sent[0][1].includes(DRIVER));
     const before = sent.length;
@@ -938,7 +938,7 @@ test('EV Assistant: finds the right answer to every test question, in both langu
     const r = await svc.ask('drv_test_3', { question: q[lang], lang });
     assert.equal(r.topic, q.topic, q[lang]);
     assert.equal(r.known, q.topic !== null);
-    assert.ok(!r.known || r.app || r.sources.length, 'every answer says where it comes from');
+    assert.ok(!r.known || r.app || r.mine || r.sources.length, 'every answer says where it comes from');
   }
 });
 
@@ -957,4 +957,97 @@ test('Help Center: every guide has a source and a date, and the built file is up
   for (const f of h.faqs) assert.doesNotMatch(f.a.en + f.a.km, /undefined|NaN|null/);
   // Nobody gets in without a session.
   assert.throws(() => new DriverController({}).help(undefined));
+});
+
+test('EV Assistant: shows real plans for what the driver asks, never above the safe limit', async () => {
+  const svc = new Ev360Service(new MemoryStore());
+  const ask = (question, id = 'drv_test_3', lang = 'en') => svc.ask(id, { question, lang });
+  for (const id of ['drv_test_1', 'drv_test_3', 'drv_test_12', 'drv_test_32']) {
+    const v = await svc.driverView(id);
+    for (const q of ['Which EV suits me best?', 'What is the lowest monthly payment?', 'I can pay $900 a day', 'I can pay $1 a month', 'which car should i choose, recommend one']) {
+      const r = await ask(q, id);
+      for (const p of r.plans) {
+        // The card must say what the plan page says.
+        const o = v.evs.find((e) => e.id === p.ev_id).options.find((x) => x.product_id === p.product_id);
+        assert.deepEqual([o.fits, o.monthly, o.months, o.cash_down], [true, p.monthly, p.months, p.cash_down], `${id}: ${q}`);
+        assert.ok(p.daily <= v.cap);
+      }
+    }
+  }
+  const cheap = await ask('I can pay at most $125 a month');
+  assert.ok(cheap.plans.length && cheap.plans.every((p) => p.monthly <= 125));
+  assert.match(cheap.answer, /at most \$125 a month/);
+  assert.match((await ask('ខ្ញុំអាចបង់ ១២៥ ដុល្លារក្នុងមួយខែ', 'drv_test_3', 'km')).answer, /\$125/);
+  assert.match((await ask('I can pay $1 a month')).answer, /No plan fits that/);
+  assert.ok((await ask('Can I start with no down payment?')).plans.every((p) => p.cash_down === 0));
+  const low = (await ask('What is the lowest monthly payment?')).plans.map((p) => p.monthly);
+  assert.deepEqual(low, [...low].sort((a, b) => a - b));
+  // Money that is not a wish, and danger, stay normal questions.
+  for (const q of ['I earn $20 a day', 'I owe the bank $50 a month for my tuk-tuk', 'my battery is smoking, which ev should I buy']) assert.deepEqual((await ask(q)).plans, [], q);
+  // After the request the EV is chosen, so there is nothing to pick.
+  await svc.requestOffers('drv_test_3', (await svc.driverView('drv_test_3')).evs[0].id, undefined);
+  assert.deepEqual((await ask('Which EV suits me best?')).plans, []);
+});
+
+test('EV Assistant: the AI model reads the wish, our rules find the plans', async () => {
+  const svc = new Ev360Service(new MemoryStore());
+  const real = globalThis.fetch;
+  const sent = [];
+  let wish;
+  Object.assign(process.env, { ASSISTANT_URL: 'http://ai.test/v1', ASSISTANT_MODEL: 'm', ASSISTANT_KEY: 'k' });
+  globalThis.fetch = async (_, init) => { sent.push(init.body); return new Response(JSON.stringify({ choices: [{ message: { content: /Reply with only JSON/.test(init.body) ? wish : 'UNKNOWN' } }] })); };
+  try {
+    const ask = () => svc.ask('drv_test_3', { question: 'my wallet is thin, show me something easier', lang: 'en' });
+    wish = '```json\n{"find": true, "max_month": 125, "max_day": null, "max_start": null, "km_day": null, "sort": "monthly"}\n```';
+    const r = await ask();
+    assert.ok(r.ai && r.plans.length && r.plans.every((p) => p.monthly <= 125));
+    const { driver, cap } = await svc.driverView('drv_test_3');
+    assert.ok(sent.every((b) => !b.includes(driver.name) && !b.includes('drv_test_3') && !b.includes(String(cap)) && !b.includes(String(r.plans[0].monthly))), 'the model never sees the driver or the plans');
+    // Odd values are ignored, and an odd answer is no wish.
+    wish = '{"find": true, "max_month": "free", "max_day": -4, "max_start": 1e99, "sort": "x"}';
+    assert.doesNotMatch((await ask()).answer, /You want/);
+    for (wish of ['{"find": "yes"}', '{"find": false, "max_month": 5}', '[1]', 'null', 'sure!', '{']) assert.deepEqual((await ask()).plans, [], wish);
+  } finally {
+    globalThis.fetch = real;
+    for (const k of ['ASSISTANT_URL', 'ASSISTANT_MODEL', 'ASSISTANT_KEY']) delete process.env[k];
+  }
+});
+
+test('EV Assistant: looks up this driver\'s own records, and only theirs', async () => {
+  const store = new MemoryStore();
+  const svc = new Ev360Service(store);
+  const days = await store.all('driver_days');
+  for (const id of ['drv_test_3', 'drv_test_12']) {
+    const own = days.filter((x) => x.driver_id === id);
+    const r = await svc.ask(id, { question: 'Is the range enough for my days?', lang: 'en' });
+    assert.ok(r.mine && r.answer.includes(`${Math.max(...own.map((x) => x.km))} km on the longest day`));
+    const [ev] = (await svc.ask(id, { question: 'Which EV suits me best?', lang: 'en' })).plans;
+    if (ev) assert.deepEqual(ev.days, { ok: own.filter((x) => x.km <= ev.range_km).length, of: 26 });
+    const best = Math.max(...own.map((x) => x.earnings));
+    assert.ok((await svc.ask(id, { question: 'how much did I earn', lang: 'en' })).answer.replace(/,/g, '').includes(`Your best day was $${best}`));
+  }
+  // No records: say so.
+  assert.match((await svc.ask('drv_test_1', { question: 'How much do I drive and earn?', lang: 'en' })).answer, /no record/);
+});
+
+test('EV Assistant: the AI model gets the driver\'s numbers only when the host allows it, never who they are', async () => {
+  const svc = new Ev360Service(new MemoryStore());
+  const real = globalThis.fetch;
+  const sent = [];
+  Object.assign(process.env, { ASSISTANT_URL: 'http://ai.test/v1', ASSISTANT_MODEL: 'm', ASSISTANT_KEY: 'k' });
+  globalThis.fetch = async (_, init) => { sent.push(init.body); return new Response(JSON.stringify({ choices: [{ message: { content: 'UNKNOWN' } }] })); };
+  try {
+    const ask = async (id) => { sent.length = 0; await svc.ask(id, { question: 'was my work ok lately', lang: 'en' }); return sent.join(' '); };
+    assert.doesNotMatch(await ask('drv_test_3'), /116 km/);
+    process.env.ASSISTANT_DRIVER_DATA = 'true';
+    const text = await ask('drv_test_3');
+    assert.match(text, /116 km on the longest day/);
+    assert.match(text, /day 1: 15 trips, 88 km/);
+    const { driver } = await svc.driverView('drv_test_3');
+    assert.ok(!text.includes(driver.name) && !/drv_test|dlr_test|Test Dealer/.test(text));
+    assert.doesNotMatch(await ask('drv_test_12'), /116 km on the longest day/);
+  } finally {
+    globalThis.fetch = real;
+    for (const k of ['ASSISTANT_URL', 'ASSISTANT_MODEL', 'ASSISTANT_KEY', 'ASSISTANT_DRIVER_DATA']) delete process.env[k];
+  }
 });

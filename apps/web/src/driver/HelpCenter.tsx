@@ -8,7 +8,7 @@ import { Sources } from './Sources';
 type Page = { at: 'home' } | { at: 'chat' } | { at: 'guide'; id: string };
 
 /** The Help Center, open at any step: EV guides, common questions and the EV Assistant. Nothing typed here is kept after it closes. */
-export function HelpCenter({ onClose, onLost }: { onClose: () => void; onLost: () => void }) {
+export function HelpCenter({ onClose, onPlan, onLost }: { onClose: () => void; onPlan: (evId: string, productId: string) => void; onLost: () => void }) {
   const t = useT();
   const { lang, setLang } = useLang();
   const [trail, setTrail] = useState<Page[]>([{ at: 'home' }]);
@@ -50,7 +50,7 @@ export function HelpCenter({ onClose, onLost }: { onClose: () => void; onLost: (
         <button aria-label={t('Close')} onClick={onClose} className="grid size-11 shrink-0 place-items-center text-xl text-mut">✕</button>
       </header>
 
-      {page.at === 'chat' && <Assistant lines={lines} setLines={setLines} first={first} onFirst={() => setFirst(null)} onGuide={(id) => open({ at: 'guide', id })} onLost={onLost} />}
+      {page.at === 'chat' && <Assistant lines={lines} setLines={setLines} first={first} onFirst={() => setFirst(null)} onGuide={(id) => open({ at: 'guide', id })} onPlan={onPlan} onLost={onLost} />}
 
       {page.at === 'home' && (
         <div className="flex-1 space-y-6 overflow-y-auto px-5 py-4 pb-8">
