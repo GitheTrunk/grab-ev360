@@ -3,6 +3,7 @@
 import 'reflect-metadata';
 import { existsSync, readFileSync } from 'node:fs';
 import { setTimeout as wait } from 'node:timers/promises';
+import { perMinute } from '../dist/assistant-model.js';
 import { Ev360Service } from '../dist/ev360.service.js';
 import { MemoryStore } from '../dist/store.js';
 
@@ -17,6 +18,8 @@ const { questions } = JSON.parse(readFileSync(new URL('../../../knowledge/questi
 const svc = new Ev360Service(new MemoryStore());
 const count = { ai: 0, own: 0, unknown: 0, other: 0 };
 const times = [];
+const pause = (2 * 60_000) / perMinute() + 200;
+console.log(`This takes up to ${Math.ceil((questions.length * 2 * pause) / 60_000)} minutes.`);
 for (const q of questions) for (const lang of ['en', 'km']) {
   const start = Date.now();
   const r = await svc.ask('drv_test_3', { question: q[lang], lang });
@@ -26,8 +29,8 @@ for (const q of questions) for (const lang of ['en', 'km']) {
   const same = r.topic === q.topic;
   if (!same) count.other++;
   console.log(`\n${r.ai ? 'AI' : 'our text'} · ${ms} ms${same ? '' : ` · CHECK: used "${r.topic}", expected "${q.topic}"`}\nQ: ${q[lang]}\nA: ${r.answer}`);
-  // Stays under our own limit: 60 calls to the model a minute, up to 2 for a question.
-  await wait(Math.max(0, 2100 - ms));
+  // Up to 2 calls to the model for a question.
+  await wait(Math.max(0, pause - ms));
 }
 times.sort((a, b) => a - b);
 console.log(`\nWorded by AI: ${count.ai} · our own text: ${count.own} · said it does not know: ${count.unknown} · to check: ${count.other}`);

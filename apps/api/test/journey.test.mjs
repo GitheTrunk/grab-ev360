@@ -1003,6 +1003,11 @@ test('EV Assistant: the AI model reads the wish, our rules find the plans', asyn
     assert.ok(r.ai && r.plans.length && r.plans.every((p) => p.monthly <= 125));
     const { driver, cap } = await svc.driverView('drv_test_3');
     assert.ok(sent.every((b) => !b.includes(driver.name) && !b.includes('drv_test_3') && !b.includes(String(cap)) && !b.includes(String(r.plans[0].monthly))), 'the model never sees the driver or the plans');
+    // Over the limit of the key, our own texts answer.
+    process.env.ASSISTANT_PER_MINUTE = '1';
+    const before = sent.length;
+    assert.deepEqual([(await ask()).ai, sent.length], [false, before]);
+    delete process.env.ASSISTANT_PER_MINUTE;
     // Odd values are ignored, and an odd answer is no wish.
     wish = '{"find": true, "max_month": "free", "max_day": -4, "max_start": 1e99, "sort": "x"}';
     assert.doesNotMatch((await ask()).answer, /You want/);

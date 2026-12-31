@@ -5,11 +5,13 @@
 //   ASSISTANT_MODEL  the model's name
 //   ASSISTANT_KEY    secret: only in .env or the host's settings
 //   ASSISTANT_EFFORT optional: how long a thinking model may think, such as low. Leave it out for other models
+//   ASSISTANT_PER_MINUTE optional: the most calls a minute, such as 15 on a free key
 // Try it with real questions: pnpm assistant:try
 // The service receives the question and our general texts. It never receives the driver's name or numbers.
 
 const WAIT = 12_000;
-const PER_MINUTE = 60; // each running copy of the API counts for itself
+// Calls to the model, up to 2 for a question. Each running copy of the API counts for itself.
+export const perMinute = () => Number(process.env.ASSISTANT_PER_MINUTE) || 60;
 let calls: number[] = [];
 
 const digits = (s: string) => s.replace(/[០-៩]/g, (d) => String(d.charCodeAt(0) - 0x17e0));
@@ -20,7 +22,7 @@ async function chat(rules: string, question: string): Promise<string | null> {
   const { ASSISTANT_URL: url, ASSISTANT_MODEL: model, ASSISTANT_KEY: key, ASSISTANT_EFFORT: effort } = process.env;
   if (!url || !model || !key) return null;
   calls = calls.filter((at) => at > Date.now() - 60_000);
-  if (calls.length >= PER_MINUTE) return null;
+  if (calls.length >= perMinute()) return null;
   calls.push(Date.now());
   try {
     const res = await fetch(`${url.replace(/\/$/, '')}/chat/completions`, {
