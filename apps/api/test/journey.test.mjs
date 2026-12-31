@@ -862,7 +862,7 @@ test('EV Assistant: answers in both languages from our own data, and never guess
     saving: ['will i save money compared to petrol', 'តើខ្ញុំសន្សំបានប៉ុន្មាន'], plan: ['How much is it per month?', 'ត្រូវបង់ប៉ុន្មានក្នុងមួយខែ'], limit: ['why is there a limit', 'កម្រិត ៣០% ជាអ្វី'],
     interest: ['what interest rate do you charge', 'ការប្រាក់ប៉ុន្មានភាគរយ'], down: ['do i need a deposit', 'ត្រូវការប្រាក់កក់ទេ'], tradein: ['can i exchange my old tuk-tuk', 'ខ្ញុំចង់ប្តូរកង់បីចាស់'],
     oldloan: ['I still owe money on it', 'ខ្ញុំនៅជំពាក់ធនាគារ'], range: ['how far does it go', 'បើកបានឆ្ងាយប៉ុណ្ណា'], chargecost: ['electricity price?', 'ថ្លៃសាកថ្មប៉ុន្មាន'],
-    chargeplace: ['where can I charge it', 'កន្លែងសាកថ្មនៅឯណា'], battery: ['how long does the battery last', 'ថ្មប្រើបានយូរទេ'], trial: ['can I try it before buying', 'អាចសាកល្បងបានទេ'],
+    chargeplace: ['where can I charge it', 'កន្លែងសាកថ្មនៅឯណា'], battery: ['how long does the battery last', 'ថ្មប្រើបានយូរទេ'], approval: ['will the bank reject me', 'តើគេបដិសេធខ្ញុំទេ'], trial: ['can I try it before buying', 'អាចសាកល្បងបានទេ'],
     privacy: ['can the dealer see my phone number', 'អ្នកលក់ឃើញលេខទូរស័ព្ទខ្ញុំទេ'], late: ['what if I cannot pay one month late', 'បើខ្ញុំបង់យឺត'], who: ['is this official', 'នេះផ្លូវការទេ'],
   };
   for (const [topic, [en, km]] of Object.entries(about)) {
@@ -890,27 +890,66 @@ test('EV Assistant: answers in both languages from our own data, and never guess
 test('EV Assistant: an AI model may only word our own texts, and never sees the driver', async () => {
   const svc = new Ev360Service(new MemoryStore());
   const sent = [];
-  let reply = 'A trial is free for 7 days.';
+  let reply;
+  const { TOPICS } = await import('../dist/assistant.js');
+  // The place of a text in the list the model gets.
+  const n = (id) => TOPICS.filter((t) => !t.personal).findIndex((t) => t.id === id) + 1;
+  reply = `[${n('trial')}] A trial is free for 7 days.`;
   const real = globalThis.fetch;
   Object.assign(process.env, { ASSISTANT_URL: 'http://ai.test/v1/', ASSISTANT_MODEL: 'm', ASSISTANT_KEY: 'k' });
   globalThis.fetch = async (url, init) => { sent.push([url, init.body]); if (reply === null) throw new Error('down'); return new Response(JSON.stringify({ choices: [{ message: { content: reply } }] })); };
   const warn = console.warn; console.warn = () => {};
   try {
     const ask = (question) => svc.ask(DRIVER, { question, lang: 'en' });
-    assert.deepEqual([(await ask('may I borrow one for some days')).answer, sent[0][0]], [reply, 'http://ai.test/v1/chat/completions']);
+    assert.deepEqual([(await ask('may I borrow one for some days')).answer, sent[0][0]], ['A trial is free for 7 days.', 'http://ai.test/v1/chat/completions']);
     const { driver } = await svc.driverView(DRIVER);
     assert.ok(!sent[0][1].includes(driver.name) && !sent[0][1].includes(DRIVER));
-    const n = sent.length;
+    const before = sent.length;
     await ask('How much would I pay each month?');
-    assert.equal(sent.length, n, "questions about the driver's own numbers stay here");
-    for (reply of ['The trial is free for 99 days.', 'UNKNOWN', '', null]) {
+    assert.equal(sent.length, before, "questions about the driver's own numbers stay here");
+    assert.deepEqual([(await ask('my battery is smoking')).ai, sent.length], [false, before], 'danger always gets our own text');
+    // It must name the texts it used, and a number must be in one of those: $4,899 is in another text.
+    for (reply of [`[${n('trial')}] The trial is free for 99 days.`, 'A trial is free for 7 days.', '[999] A trial is free.', '[1,2,3,4] A trial is free.', `[${n('trial')}] The trial costs $4,899.`, 'UNKNOWN', '', null]) {
       const r = await ask('may I borrow one for some days');
       assert.deepEqual([r.ai, r.topic], [false, 'trial'], `falls back to our text after: ${reply}`);
     }
+    reply = `[${n('market')}, ${n('trial')}] Its maker lists $4,899. You can try an EV for 7 days.`;
+    const r = await ask('may I borrow one like the one my friend has');
+    assert.deepEqual([r.ai, r.topic, r.app, r.guide, r.sources[0].name], [true, 'market', true, 'market', 'ONiON, the maker'], 'the answer shows the sources of the texts it used');
     reply = 'UNKNOWN';
     assert.equal((await ask('what is the weather')).known, false);
   } finally {
     globalThis.fetch = real; console.warn = warn;
     for (const k of ['ASSISTANT_URL', 'ASSISTANT_MODEL', 'ASSISTANT_KEY']) delete process.env[k];
   }
+});
+
+test('EV Assistant: finds the right answer to every test question, in both languages', async () => {
+  const { questions } = JSON.parse(readFileSync(new URL('../../../knowledge/questions.json', import.meta.url), 'utf8'));
+  const svc = new Ev360Service(new MemoryStore());
+  assert.ok(questions.length >= 20);
+  // Danger comes first, whatever else is in the question.
+  for (const q of ['my battery is smoking', 'how long can I use a swollen battery', 'the charger at home is on fire', 'ថ្មខ្ញុំចេញផ្សែង']) assert.equal((await svc.ask('drv_test_3', { question: q, lang: 'en' })).topic, 'danger', q);
+  for (const q of questions) for (const lang of ['en', 'km']) {
+    const r = await svc.ask('drv_test_3', { question: q[lang], lang });
+    assert.equal(r.topic, q.topic, q[lang]);
+    assert.equal(r.known, q.topic !== null);
+    assert.ok(!r.known || r.app || r.sources.length, 'every answer says where it comes from');
+  }
+});
+
+test('Help Center: every guide has a source and a date, and the built file is up to date', async () => {
+  const { make } = await import('../scripts/knowledge.mjs');
+  assert.equal(readFileSync(new URL('../src/knowledge.ts', import.meta.url), 'utf8').replace(/\r/g, ''), make(), 'run pnpm knowledge');
+  const h = await new Ev360Service(new MemoryStore()).help('drv_test_3');
+  assert.ok(h.guides.length >= 9 && h.faqs.length >= 14);
+  for (const g of h.guides) {
+    assert.ok(g.sources.length && g.sources.every((s) => s.name && (!s.url || s.url.startsWith('https://'))) && g.checked, g.id);
+    assert.ok(!('words' in g));
+  }
+  const ids = [...h.guides, ...h.faqs].map((x) => x.id);
+  assert.equal(new Set(ids).size, ids.length);
+  for (const f of h.faqs) assert.doesNotMatch(f.a.en + f.a.km, /undefined|NaN|null/);
+  // Nobody gets in without a session.
+  assert.throws(() => new DriverController({}).help(undefined));
 });

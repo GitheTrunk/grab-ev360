@@ -1,6 +1,6 @@
 import { BadRequestException, Inject, Injectable, NotFoundException, UnauthorizedException } from '@nestjs/common';
 import { randomInt, randomUUID } from 'node:crypto';
-import { answer, type Facts } from './assistant.js';
+import { answer, help, type Facts } from './assistant.js';
 import { balance, bestPlan, cashDown, dailyPayment, dayInCambodia, dueOn, isAffordable, monthlyPayment, monthsToAfford, planOptions, SAFE_PCT, safeLimit, totalFee, tradeinByYear, tradeinCredit, WORK_DAYS_PER_MONTH, freeStock, heldCount, visitTimes } from './rules.js';
 import { checkPassword, GuessGuard, hashPassword, LOCAL_PASSWORD, makePassword, production, sameText, staffPassword, staffVersion } from './passwords.js';
 import { sessionFrom, signedIn } from './session.js';
@@ -398,15 +398,24 @@ export class Ev360Service {
   async ask(driverId: string, body: { question?: unknown; lang?: unknown }) {
     const question = typeof body.question === 'string' ? body.question.trim() : '';
     if (!question || question.length > 300) throw new BadRequestException('Write a question of up to 300 characters');
+    return answer(question, body.lang === 'km' ? 'km' : 'en', await this.facts(driverId));
+  }
+
+  /** The Help Center: guides with their sources, and the common questions with live numbers. */
+  async help(driverId: string) {
+    return help(await this.facts(driverId));
+  }
+
+  /** What the assistant and the Help Center may say about this driver and the EVs in stock. */
+  private async facts(driverId: string): Promise<Facts> {
     const [v, products, prices, evs, offers] = await Promise.all([this.driverView(driverId), this.store.all('products'), this.store.all('energy_prices'), this.store.all('evs'), this.store.all('offers')]);
     const price = prices.find((p) => p.id === 'current')!;
     const own = v.evs.filter((e) => e.type === v.driver.type);
     const ev = v.ev ?? own.find((e) => e.plan?.fits && e.covers_day !== false) ?? own[0] ?? null;
-    const facts: Facts = {
+    return {
       products: products.filter((p) => p.active), evs: evs.filter((e) => freeStock(e, offers) > 0), kwh: Number(price.kwh), type: v.driver.type, km_day: v.usage?.km_day ?? null, cap: v.cap, ev,
       paying: v.accepted && { monthly: v.accepted.monthly, months: v.accepted.months, next: v.my_ev?.next ?? null }, trial_days: TRIAL_DAYS,
     };
-    return answer(question, body.lang === 'km' ? 'km' : 'en', facts);
   }
 
   async requestOffers(driverId: string, evId: unknown, productId?: unknown) {
