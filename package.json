@@ -12,6 +12,7 @@
     "test": "turbo run test",
     "seed:sql": "pnpm --filter ev360-api run seed:sql",
     "knowledge": "pnpm --filter ev360-api run knowledge",
+    "assistant:try": "pnpm --filter ev360-api run assistant:try",
     "db:link": "supabase link",
     "db:push": "supabase db push --remote",
     "db:test-data": "supabase db query --remote --file supabase/test-data.sql"

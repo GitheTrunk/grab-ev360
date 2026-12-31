@@ -902,6 +902,10 @@ test('EV Assistant: an AI model may only word our own texts, and never sees the 
   try {
     const ask = (question) => svc.ask(DRIVER, { question, lang: 'en' });
     assert.deepEqual([(await ask('may I borrow one for some days')).answer, sent[0][0]], ['A trial is free for 7 days.', 'http://ai.test/v1/chat/completions']);
+    assert.ok(!('reasoning_effort' in JSON.parse(sent[0][1])));
+    process.env.ASSISTANT_EFFORT = 'low';
+    await ask('may I borrow one for some days');
+    assert.equal(JSON.parse(sent[1][1]).reasoning_effort, 'low');
     const { driver } = await svc.driverView(DRIVER);
     assert.ok(!sent[0][1].includes(driver.name) && !sent[0][1].includes(DRIVER));
     const before = sent.length;
@@ -920,7 +924,7 @@ test('EV Assistant: an AI model may only word our own texts, and never sees the 
     assert.equal((await ask('what is the weather')).known, false);
   } finally {
     globalThis.fetch = real; console.warn = warn;
-    for (const k of ['ASSISTANT_URL', 'ASSISTANT_MODEL', 'ASSISTANT_KEY']) delete process.env[k];
+    for (const k of ['ASSISTANT_URL', 'ASSISTANT_MODEL', 'ASSISTANT_KEY', 'ASSISTANT_EFFORT']) delete process.env[k];
   }
 });
 
@@ -946,6 +950,7 @@ test('Help Center: every guide has a source and a date, and the built file is up
   for (const g of h.guides) {
     assert.ok(g.sources.length && g.sources.every((s) => s.name && (!s.url || s.url.startsWith('https://'))) && g.checked, g.id);
     assert.ok(!('words' in g));
+    assert.ok(readFileSync(new URL(`../../web/public/guides/${g.id}.webp`, import.meta.url)).length, `a picture for ${g.id}`);
   }
   const ids = [...h.guides, ...h.faqs].map((x) => x.id);
   assert.equal(new Set(ids).size, ids.length);

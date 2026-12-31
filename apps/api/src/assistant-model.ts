@@ -4,9 +4,11 @@
 //   ASSISTANT_URL    such as https://generativelanguage.googleapis.com/v1beta/openai
 //   ASSISTANT_MODEL  the model's name
 //   ASSISTANT_KEY    secret: only in .env or the host's settings
+//   ASSISTANT_EFFORT optional: how long a thinking model may think, such as low. Leave it out for other models
+// Try it with real questions: pnpm assistant:try
 // The service receives the question and our general texts. It never receives the driver's name or numbers.
 
-const WAIT = 8000;
+const WAIT = 12_000;
 const PER_MINUTE = 30; // each running copy of the API counts for itself
 let calls: number[] = [];
 
@@ -16,7 +18,7 @@ const numbers = (s: string) => digits(s).match(/\d+(?:[.,]\d+)*/g)?.map((n) => n
 /** An answer in the model's words and the places in `texts` it used, or null: not set up, too busy, failed, unsure,
  * no text named, or a number that is not in the texts it named. */
 export async function phrase(question: string, lang: 'en' | 'km', texts: string[]): Promise<{ text: string; used: number[] } | null> {
-  const { ASSISTANT_URL: url, ASSISTANT_MODEL: model, ASSISTANT_KEY: key } = process.env;
+  const { ASSISTANT_URL: url, ASSISTANT_MODEL: model, ASSISTANT_KEY: key, ASSISTANT_EFFORT: effort } = process.env;
   if (!url || !model || !key) return null;
   calls = calls.filter((at) => at > Date.now() - 60_000);
   if (calls.length >= PER_MINUTE) return null;
@@ -27,7 +29,7 @@ export async function phrase(question: string, lang: 'en' | 'km', texts: string[
     const res = await fetch(`${url.replace(/\/$/, '')}/chat/completions`, {
       method: 'POST',
       headers: { 'content-type': 'application/json', authorization: `Bearer ${key}` },
-      body: JSON.stringify({ model, temperature: 0, messages: [{ role: 'system', content: rules }, { role: 'user', content: question }] }),
+      body: JSON.stringify({ model, ...(effort ? { reasoning_effort: effort } : {}), messages: [{ role: 'system', content: rules }, { role: 'user', content: question }] }),
       signal: AbortSignal.timeout(WAIT),
     });
     if (!res.ok) throw new Error(`answered ${res.status}`);

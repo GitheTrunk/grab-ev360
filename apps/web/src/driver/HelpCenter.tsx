@@ -66,7 +66,7 @@ export function HelpCenter({ onClose, onLost }: { onClose: () => void; onLost: (
                 <h2 className="pb-1 text-lg font-semibold">{t('EV guides')}</h2>
                 <ul className="divide-y divide-line">
                   {help.guides.map((g) => (
-                    <li key={g.id}><button onClick={() => open({ at: 'guide', id: g.id })} className="flex min-h-12 w-full items-center gap-3 py-2.5 text-left"><span className="flex-1">{g[lang].title}</span><span aria-hidden className="text-mut">›</span></button></li>
+                    <li key={g.id}><button onClick={() => open({ at: 'guide', id: g.id })} className="flex min-h-12 w-full items-center gap-3 py-2.5 text-left"><img src={`/guides/${g.id}.webp`} alt="" width={44} height={44} className="size-11 shrink-0" /><span className="flex-1">{g[lang].title}</span><span aria-hidden className="text-mut">›</span></button></li>
                   ))}
                 </ul>
               </section>
@@ -91,7 +91,10 @@ export function HelpCenter({ onClose, onLost }: { onClose: () => void; onLost: (
         <div className="flex-1 space-y-4 overflow-y-auto px-5 py-5 pb-8">
           {!guide ? waiting : (
             <>
-              <h2 className="text-xl leading-7 font-semibold">{guide[lang].title}</h2>
+              <div className="flex items-center gap-4">
+                <img src={`/guides/${guide.id}.webp`} alt="" width={64} height={64} className="size-16 shrink-0" />
+                <h2 className="text-xl leading-7 font-semibold">{guide[lang].title}</h2>
+              </div>
               <p className={cx('rounded-xl p-4', guide.urgent ? 'bg-[#fde8e2]' : 'bg-brand-light')}>{guide[lang].short}</p>
               <ul className="list-disc space-y-2 pl-5">{guide[lang].points.map((x) => <li key={x}>{x}</li>)}</ul>
               <Sources list={guide.sources} checked={guide.checked} />

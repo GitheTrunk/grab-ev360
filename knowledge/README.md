@@ -7,6 +7,7 @@ One file per guide. Each file names its sources, the date of each source and the
 - `short` is what the assistant says in the chat. The list below it is shown on the guide's own page.
 - `words` are what people may type. English matches from the start of a word, Khmer anywhere.
 - `urgent: yes` makes a guide win over every other answer. Only for danger to people.
+- A new guide needs a picture: `apps/web/public/guides/<id>.webp`, 132 px wide. A test checks this.
 - Rules of the app itself (plans, trade-in, trial, privacy) are not here: they are in `apps/api/src/assistant.ts` with live numbers.
 - `questions.json` holds the questions we test with. They are written by the team. Replace them with real ones from drivers after the driver test.
 - A Khmer speaker still has to read all Khmer texts here.

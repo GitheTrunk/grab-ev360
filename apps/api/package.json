@@ -9,6 +9,7 @@
     "dev:phone": "pnpm run dev",
     "test": "pnpm run build && node --test test/*.test.mjs",
     "knowledge": "node scripts/knowledge.mjs",
+    "assistant:try": "tsc -p tsconfig.json && node scripts/assistant-try.mjs",
     "seed:sql": "tsc -p tsconfig.json && node scripts/test-data-sql.mjs"
   },
   "dependencies": {
