@@ -1,7 +1,4 @@
-// Who the driver is, without a sign-in screen. The driver app already knows, so after the driver agrees to share data
-// it gives EV360 a short-lived code, and the API swaps that code for a session: the OAuth 2.0 code flow, in small.
-// With Grab, the code would come from GrabID through IdentityModule.authorize() in @grabjs/superapp-sdk,
-// and `redeem` would exchange it with GrabID instead of checking our own signature.
+// Isolated demo sessions. Hosted requests use Supabase Auth in AuthService.
 import { UnauthorizedException } from '@nestjs/common';
 import { createHmac, randomBytes, timingSafeEqual } from 'node:crypto';
 
@@ -20,35 +17,65 @@ function secret() {
 }
 const mac = (body: string) => createHmac('sha256', secret()).update(body).digest();
 
-type Role = 'driver' | 'dealer' | 'staff';
+type Role = 'driver' | 'dealer' | 'admin';
 /** `v` ties a session to the password it was made with, so a new password ends the old sessions. */
-interface Claims { kind: 'code' | 'session'; role: Role; who: string; v: string; exp: number }
+interface Claims { kind: 'session'; role: Role; who: string; v: string; exp: number }
 export type Session = Pick<Claims, 'who' | 'v'>;
 
-const REFUSED: Record<Role, string> = { driver: 'Open EV360 from your driver app', dealer: 'Sign in first', staff: 'Sign in first' };
+const REFUSED: Record<Role, string> = { driver: 'Open EV360 from your driver app', dealer: 'Sign in first', admin: 'Sign in first' };
 
 function sign(claims: Omit<Claims, 'exp'>, seconds: number) {
   const body = Buffer.from(JSON.stringify({ ...claims, exp: Date.now() + seconds * 1000 } satisfies Claims)).toString('base64url');
   return `${body}.${mac(body).toString('base64url')}`;
 }
 
-function open(kind: Claims['kind'], role: Role, token: unknown): Session {
-  const [body = '', given = ''] = typeof token === 'string' ? token.split('.') : [];
+/** Sessions that ended before their time. Only real ones get in, so nobody can fill the memory. */
+const ended = new Map<string, number>();
+export function endSession(authorization?: string) {
+  const token = bearer(authorization);
+  const now = Date.now();
+  for (const [key, expires] of ended) if (expires <= now) ended.delete(key);
+  const claims = token && /^[\w-]+\.[\w-]+$/.test(token) ? claimsOf(token) : null;
+  if (claims && claims.exp > now) ended.set(token!, claims.exp);
+}
+
+/** The content of a token that we signed. */
+function claimsOf(token: string): Claims | null {
+  const [body, given] = token.split('.');
   const seen = Buffer.from(given, 'base64url');
   const right = mac(body);
-  const claims = seen.length === right.length && timingSafeEqual(seen, right) ? (JSON.parse(Buffer.from(body, 'base64url').toString()) as Claims) : null;
-  if (!claims || claims.kind !== kind || claims.role !== role || claims.exp < Date.now()) throw new UnauthorizedException(REFUSED[role]);
+  return seen.length === right.length && timingSafeEqual(seen, right) ? (JSON.parse(Buffer.from(body, 'base64url').toString()) as Claims) : null;
+}
+
+function open(kind: Claims['kind'], role: Role, token: unknown): Session {
+  if (typeof token !== 'string' || !/^[\w-]+\.[\w-]+$/.test(token)) throw new UnauthorizedException(REFUSED[role]);
+  const claims = claimsOf(token);
+  if (!claims || claims.kind !== kind || claims.role !== role || claims.exp < Date.now() || ended.has(token)) throw new UnauthorizedException(REFUSED[role]);
   return { who: claims.who, v: claims.v };
 }
-const bearer = (authorization?: string) => authorization?.replace(/^Bearer /, '');
+const bearer = (authorization?: string) => authorization?.match(/^Bearer (\S+)$/i)?.[1];
 
 /** What the driver app hands over when the driver agrees. */
-export const issueCode = (driver: string) => sign({ kind: 'code', role: 'driver', who: driver, v: '' }, CODE_SECONDS);
-export const redeem = (code: unknown) => ({ token: sign({ kind: 'session', role: 'driver', who: open('code', 'driver', code).who, v: '' }, SESSION_SECONDS) });
+const pending = new Map<string, { driver: string; expires: number }>();
+export function issueCode(driver: string) {
+  const now = Date.now();
+  for (const [code, grant] of pending) {
+    if (grant.expires <= now) pending.delete(code);
+  }
+  const code = randomBytes(32).toString('base64url');
+  pending.set(code, { driver, expires: now + CODE_SECONDS * 1000 });
+  return code;
+}
+
+export function redeem(code: unknown) {
+  if (typeof code !== 'string') throw new UnauthorizedException(REFUSED.driver);
+  const grant = pending.get(code);
+  pending.delete(code);
+  if (!grant || grant.expires <= Date.now()) throw new UnauthorizedException(REFUSED.driver);
+  return driverSession(grant.driver);
+}
+export const driverSession = (id: string) => ({ token: sign({ kind: 'session', role: 'driver', who: id, v: '' }, SESSION_SECONDS) });
 export const driverFrom = (authorization?: string) => open('session', 'driver', bearer(authorization)).who;
 
-export const signedIn = (role: 'dealer' | 'staff', who: string, v: string) => ({ token: sign({ kind: 'session', role, who, v }, SESSION_SECONDS) });
-export const sessionFrom = (role: 'dealer' | 'staff', authorization?: string) => open('session', role, bearer(authorization));
-
-/** The stand-in driver app lets anyone be any test driver, so on a server it has to be switched on. */
-export const demoHost = () => process.env.NODE_ENV !== 'production' || process.env.DEMO_HOST === 'true';
+export const signedIn = (role: 'dealer' | 'admin', who: string, v: string) => ({ token: sign({ kind: 'session', role, who, v }, SESSION_SECONDS) });
+export const sessionFrom = (role: 'dealer' | 'admin', authorization?: string) => open('session', role, bearer(authorization));

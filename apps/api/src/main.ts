@@ -1,16 +1,18 @@
 import 'reflect-metadata';
-import { existsSync } from 'node:fs';
+import { loadEnvironment } from './config/environment.js';
 import { NestFactory } from '@nestjs/core';
 import { AppModule } from './app.module.js';
+import { configureHttp } from './config/http.js';
 
-// Local settings. Values already set in the shell or by the host win over the file.
-if (existsSync('.env')) process.loadEnvFile('.env');
+loadEnvironment();
 
 async function bootstrap() {
+  const port = Number(process.env.PORT || 3000);
+  if (!Number.isInteger(port) || port < 1 || port > 65535) throw new Error('Invalid PORT.');
   const app = await NestFactory.create(AppModule);
-  // Web origins allowed to call the API (comma separated), or any origin if unset.
-  const origins = process.env.WEB_ORIGIN?.split(',').map((s) => s.trim()).filter(Boolean);
-  app.enableCors({ origin: origins?.length ? origins : true });
-  await app.listen(process.env.PORT || 3000);
+  configureHttp(app);
+  app.enableShutdownHooks();
+  await app.listen(port, process.env.HOST || (process.env.NODE_ENV === 'production' ? '0.0.0.0' : '127.0.0.1'));
 }
-bootstrap();
+
+await bootstrap();

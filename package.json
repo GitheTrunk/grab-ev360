@@ -3,19 +3,44 @@
   "private": true,
   "packageManager": "pnpm@11.10.0",
   "engines": {
-    "node": ">=20"
+    "node": ">=22.13"
   },
   "scripts": {
-    "dev": "turbo run dev",
-    "dev:phone": "turbo run dev:phone",
+    "dev": "pnpm --filter @ev360/shared build && turbo run dev",
+    "start": "node scripts/start.mjs",
+    "dev:local": "node scripts/local.mjs",
+    "dev:phone": "node scripts/local.mjs --phone",
+    "mobile": "pnpm --filter @ev360/shared build && pnpm --filter ev360-mobile start",
+    "docker:up": "node scripts/docker.mjs up",
+    "docker:down": "node scripts/docker.mjs down",
+    "docker:logs": "node scripts/docker.mjs logs --follow",
+    "check": "pnpm --filter @ev360/shared build && pnpm -r --if-present run check",
+    "lint": "oxlint apps packages scripts",
+    "format": "prettier --write packages scripts apps/api/src/modules apps/api/src/database",
+    "format:check": "prettier --check packages scripts apps/api/src/modules apps/api/src/database",
+    "test:e2e": "pnpm --filter ev360-web exec playwright test && pnpm --filter ev360-mobile exec playwright test",
+    "secrets": "node scripts/check-secrets.mjs",
+    "audit:deps": "pnpm audit --audit-level high",
     "build": "turbo run build",
-    "test": "turbo run test",
+    "build:staging": "node scripts/release.mjs staging",
+    "build:production": "node scripts/release.mjs production",
+    "test": "turbo run test && pnpm test:release && pnpm test:system",
+    "test:release": "node --test scripts/release.test.mjs scripts/file-names.test.mjs",
+    "test:system": "node --experimental-strip-types --test scripts/system.test.mjs",
+    "test:supabase": "node --experimental-strip-types --test apps/api/test/supabase-stack.mjs",
     "seed:sql": "pnpm --filter ev360-api run seed:sql",
+    "db:start": "supabase start",
+    "db:verify": "node scripts/verify-hosted.mjs",
+    "db:backup": "node scripts/backup.mjs",
     "db:link": "supabase link",
     "db:push": "supabase db push --remote",
     "db:test-data": "supabase db query --remote --file supabase/test-data.sql"
   },
   "devDependencies": {
+    "@playwright/test": "^1.60.0",
+    "oxlint": "^1.60.0",
+    "prettier": "^3.8.3",
+    "typescript": "~6.0.3",
     "supabase": "3.8.0",
     "turbo": "^2.11.17"
   }

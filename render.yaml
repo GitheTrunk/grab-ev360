@@ -1,0 +1,32 @@
+# The online API on Render, free plan. Render reads this file when you choose New > Blueprint. The steps are in docs/online.md.
+# No key is in this file: Render asks for the values marked "sync: false" and keeps them.
+services:
+  - type: web
+    name: ev360-api
+    runtime: node
+    plan: free
+    region: singapore
+    branch: main
+    # Installs the tools for the build too, also when NODE_ENV is production.
+    buildCommand: npm install --global pnpm@11.10.0 && pnpm install --frozen-lockfile --prod=false --filter "ev360-api..." && pnpm --filter "ev360-api..." run build
+    startCommand: cd apps/api && node dist/main.js
+    healthCheckPath: /v1/health
+    autoDeployTrigger: 'off'
+    envVars:
+      - key: NODE_VERSION
+        value: '24'
+      - key: NODE_ENV
+        value: production
+      - key: EV360_ENV
+        value: production
+      # The address of the website. Only this website may use the API from a browser.
+      - key: WEB_ORIGIN
+        value: https://grab-ev360.vercel.app
+      - key: SUPABASE_URL
+        value: https://yibkxqrokasdyrypxjkk.supabase.co
+      # Supabase > Project Settings > API Keys > secret key. Never put it in a file, a chat or the website.
+      - key: SUPABASE_SERVICE_ROLE_KEY
+        sync: false
+      # Claude Console > API keys. Optional: without it the EV Assistant answers from its own list.
+      - key: ANTHROPIC_API_KEY
+        sync: false

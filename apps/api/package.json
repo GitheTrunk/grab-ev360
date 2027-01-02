@@ -3,29 +3,39 @@
   "private": true,
   "version": "0.1.0",
   "scripts": {
-    "build": "tsc -p tsconfig.json",
+    "build": "tsc -p tsconfig.json && node scripts/contract-schemas.mjs",
+    "check": "tsc --noEmit -p tsconfig.json",
     "start": "node dist/main.js",
-    "dev": "tsc -p tsconfig.json && node dist/main.js",
+    "dev": "pnpm run build && node dist/main.js",
     "dev:phone": "pnpm run dev",
     "test": "pnpm run build && node --test test/*.test.mjs",
     "seed:sql": "tsc -p tsconfig.json && node scripts/test-data-sql.mjs"
   },
   "dependencies": {
+    "@ev360/contracts": "workspace:*",
+    "@ev360/shared": "workspace:*",
     "@nestjs/common": "^12.6.3",
     "@nestjs/core": "^12.6.3",
     "@nestjs/platform-express": "^12.6.3",
+    "@nestjs/swagger": "^12.2.0",
+    "@nestjs/throttler": "^6.8.0",
     "@supabase/supabase-js": "^2.121.0",
+    "class-transformer": "^0.5.1",
+    "class-validator": "^0.15.1",
     "reflect-metadata": "^0.2.2",
-    "rxjs": "^7.8.2"
+    "rxjs": "^7.8.2",
+    "sharp": "0.35.5"
   },
   "devDependencies": {
     "@electric-sql/pglite": "^0.6.4",
     "@types/express": "^5.0.6",
     "@types/node": "^26.6.11",
+    "@types/pg": "^8.23.1",
+    "pg": "^8.23.1",
     "typescript": "5.9"
   },
   "type": "module",
   "engines": {
-    "node": ">=20.12"
+    "node": ">=22.13"
   }
 }

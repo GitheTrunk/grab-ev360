@@ -1,45 +1,116 @@
 name: CI
 
-# Checks every pull request and every push to main and mvp.
 on:
   push:
     branches: [main, mvp]
   pull_request:
+  workflow_dispatch:
+    inputs:
+      target:
+        description: Build and validate release bundles locally on the runner
+        type: choice
+        required: true
+        options: [staging, production]
+
+permissions:
+  contents: read
 
 concurrency:
   group: ci-${{ github.ref }}
   cancel-in-progress: true
 
 jobs:
-  api:
-    name: API · build and tests
+  verify:
     runs-on: ubuntu-latest
-    defaults:
-      run:
-        working-directory: apps/api
+    timeout-minutes: 30
+    env:
+      EXPO_NO_TELEMETRY: '1'
+      TURBO_TELEMETRY_DISABLED: '1'
     steps:
       - uses: actions/checkout@v4
-      - uses: pnpm/action-setup@v4
       - uses: actions/setup-node@v4
         with:
           node-version: 24
-          cache: pnpm
+      - uses: pnpm/action-setup@v4
       - run: pnpm install --frozen-lockfile
+      - run: pnpm secrets
+      - run: pnpm audit:deps
+      - run: pnpm lint
+      - run: pnpm format:check
+      - run: pnpm check
+      - run: pnpm build
       - run: pnpm test
-
-  web:
-    name: Web · build and translations
+      - run: pnpm exec playwright install --with-deps chromium
+      - run: pnpm test:e2e
+  supabase:
     runs-on: ubuntu-latest
-    defaults:
-      run:
-        working-directory: apps/web
+    timeout-minutes: 20
+    env:
+      SUPABASE_TELEMETRY_DISABLED: '1'
     steps:
       - uses: actions/checkout@v4
-      - uses: pnpm/action-setup@v4
       - uses: actions/setup-node@v4
         with:
           node-version: 24
-          cache: pnpm
+      - uses: pnpm/action-setup@v4
       - run: pnpm install --frozen-lockfile
-      - run: pnpm run build
-      - run: pnpm test
+      - run: pnpm --filter ev360-api... run build
+      - name: Migrate a fresh local Supabase stack
+        # The CLI prints local connection strings and test keys at startup.
+        run: pnpm exec supabase start --exclude 'realtime,imgproxy,mailpit,postgres-meta,studio,edge-runtime,logflare,vector,supavisor' >/dev/null 2>&1
+      - run: pnpm test:supabase
+      - name: Stop the local test stack
+        if: always()
+        run: pnpm exec supabase stop >/dev/null 2>&1
+  docker:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    services:
+      postgres:
+        image: postgres:17-alpine
+        env:
+          POSTGRES_HOST_AUTH_METHOD: trust
+        ports: ['5544:5432']
+        options: --health-cmd "pg_isready --host 127.0.0.1" --health-interval 3s --health-retries 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - uses: pnpm/action-setup@v4
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm --filter ev360-api... run build
+      - name: Run the API journeys on a PostgreSQL server
+        run: pnpm --filter ev360-api test
+        env:
+          EV360_TEST_POSTGRES: 'true'
+          PGHOST: 127.0.0.1
+          PGPORT: '5544'
+          PGUSER: postgres
+      - name: Start the web app, the API and the database in Docker
+        run: pnpm docker:up
+      - run: curl --fail --silent http://localhost:8080/api/v1/health
+      - run: docker build --file docker/api.Dockerfile --target release .
+      - run: docker build --file docker/web.Dockerfile --target release --build-arg VITE_API_URL=https://api.example.com .
+      - if: always()
+        run: node scripts/docker.mjs down --volumes
+  release-check:
+    if: github.event_name == 'workflow_dispatch'
+    needs: [verify, supabase, docker]
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - uses: pnpm/action-setup@v4
+      - run: pnpm install --frozen-lockfile
+      - name: Check release configuration and export bundles without publishing
+        env:
+          TARGET: ${{ inputs.target }}
+          VITE_API_URL: ${{ vars[format('{0}_VITE_API_URL', inputs.target)] }}
+          EXPO_PUBLIC_API_URL: ${{ vars[format('{0}_EXPO_PUBLIC_API_URL', inputs.target)] }}
+          EV360_ANDROID_PACKAGE: ${{ vars[format('{0}_EV360_ANDROID_PACKAGE', inputs.target)] }}
+          EV360_IOS_BUNDLE_ID: ${{ vars[format('{0}_EV360_IOS_BUNDLE_ID', inputs.target)] }}
+        run: pnpm run "build:$TARGET"

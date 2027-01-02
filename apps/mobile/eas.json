@@ -1,0 +1,25 @@
+{
+  "build": {
+    "development": {
+      "developmentClient": true,
+      "distribution": "internal",
+      "environment": "development",
+      "env": { "EV360_MOBILE_VARIANT": "development" }
+    },
+    "development-simulator": {
+      "extends": "development",
+      "ios": { "simulator": true }
+    },
+    "staging": {
+      "distribution": "internal",
+      "environment": "preview",
+      "env": { "EV360_MOBILE_VARIANT": "staging", "EXPO_PUBLIC_AUTH_MODE": "supabase" }
+    },
+    "preview": { "extends": "staging" },
+    "production": {
+      "distribution": "store",
+      "environment": "production",
+      "env": { "EV360_MOBILE_VARIANT": "production", "EXPO_PUBLIC_AUTH_MODE": "supabase" }
+    }
+  }
+}

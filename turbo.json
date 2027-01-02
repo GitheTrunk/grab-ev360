@@ -2,23 +2,35 @@
   "$schema": "https://turborepo.com/schema.json",
   "tasks": {
     "build": {
-      "inputs": ["$TURBO_DEFAULT$", ".env*"],
+      "dependsOn": ["^build"],
+      "env": ["EXPO_PUBLIC_API_URL", "EXPO_PUBLIC_AUTH_MODE", "EV360_MOBILE_VARIANT", "EV360_ANDROID_PACKAGE", "EV360_IOS_BUNDLE_ID", "VITE_API_URL", "VITE_DEPLOY_ENV", "EXPO_NO_DOTENV", "EXPO_NO_TELEMETRY"],
+      "inputs": ["$TURBO_DEFAULT$", ".env*", "$TURBO_ROOT$/packages/**/src/**", "$TURBO_ROOT$/packages/design-tokens/assets/**", "$TURBO_ROOT$/tsconfig.base.json", "$TURBO_ROOT$/packages/config/base.json"],
       "outputs": ["dist/**"]
     },
     "test": {
       "dependsOn": ["build"],
       "inputs": ["$TURBO_DEFAULT$", "$TURBO_ROOT$/supabase/**"],
-      "outputs": ["dist/**"]
+      "outputs": []
     },
-    "dev": {
+    "ev360-api#dev": {
       "cache": false,
       "persistent": true,
-      "passThroughEnv": ["PORT", "WEB_ORIGIN", "SUPABASE_URL", "SUPABASE_SERVICE_ROLE_KEY"]
+      "passThroughEnv": ["HOST", "PORT", "WEB_ORIGIN", "SUPABASE_URL", "SUPABASE_SERVICE_ROLE_KEY", "EV360_DEMO", "EV360_LOCAL_DB", "SESSION_SECRET", "ADMIN_PASSWORD", "DEALER_PASSWORD", "DRIVER_PASSWORD", "ANTHROPIC_API_KEY", "ASSISTANT_MODEL", "NODE_ENV", "EV360_ENV"]
     },
-    "dev:phone": {
+    "ev360-api#dev:phone": {
       "cache": false,
       "persistent": true,
-      "passThroughEnv": ["PORT", "WEB_ORIGIN", "SUPABASE_URL", "SUPABASE_SERVICE_ROLE_KEY"]
+      "passThroughEnv": ["HOST", "EV360_DEMO", "EV360_LOCAL_DB", "WEB_ORIGIN", "ADMIN_PASSWORD", "DEALER_PASSWORD", "DRIVER_PASSWORD", "ANTHROPIC_API_KEY", "ASSISTANT_MODEL", "PORT", "NODE_ENV"]
+    },
+    "ev360-web#dev": {
+      "cache": false,
+      "persistent": true,
+      "passThroughEnv": ["VITE_API_URL"]
+    },
+    "ev360-web#dev:phone": {
+      "cache": false,
+      "persistent": true,
+      "passThroughEnv": ["VITE_API_URL"]
     }
   }
 }

@@ -1,0 +1,13 @@
+**/node_modules
+**/dist
+**/.turbo
+**/.expo
+**/test-results
+**/playwright-report
+**/.env
+**/.env.*
+.git
+.github
+.local
+apps/mobile
+docs

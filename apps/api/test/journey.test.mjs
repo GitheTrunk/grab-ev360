@@ -3,14 +3,19 @@ import 'reflect-metadata';
 import { afterEach, test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
-import { createStore, MemoryStore } from '../dist/store.js';
+import { createStore, MemoryStore, SupabaseStore } from '../dist/store.js';
 import { Ev360Service } from '../dist/ev360.service.js';
 import { balance, bestPlan, cashDown, dailyPayment, dueOn, monthsToAfford, planOptions, safeLimit } from '../dist/rules.js';
 import { driverFrom, issueCode, redeem } from '../dist/session.js';
 import { testDataSql } from '../scripts/test-data-sql.mjs';
-import { closeDatabases, localDatabase } from './supabase-local.mjs';
+import { closeDatabases, localDatabase, serverDatabase, testPostgres } from './supabase-local.mjs';
 
 afterEach(closeDatabases);
+
+Object.assign(process.env, {
+  NODE_ENV: 'test', EV360_DEMO: 'true', SUPABASE_URL: '', SUPABASE_SERVICE_ROLE_KEY: '',
+  ADMIN_PASSWORD: 'test-admin-account', DEALER_PASSWORD: 'test-dealer-account',
+});
 
 const DRIVER = 'drv_test_1'; // 3W, earns $38 a day, pays $5 a day on another loan
 const DEALER = 'dlr_test_a';
@@ -27,9 +32,17 @@ test('rules: daily payment and 30% safe limit', () => {
   assert.equal(safeLimit({ earn_day: 38, debt_day: 5 }, 60), 6.4, 'but never looser than 30%');
 });
 
+// The demonstration example has its own tests in products.test.mjs. Here its cheap EV would come first for every tuk-tuk driver.
+async function withoutExample(store) {
+  await store.update('evs', 'ev_test_3w_go', { shown: false });
+  await store.update('products', 'prd_test_demo12', { active: false });
+  return store;
+}
+
 const stores = {
   memory: async () => new MemoryStore(),
-  database: async () => (await localDatabase()).store,
+  database: async () => withoutExample((await localDatabase()).store),
+  ...(testPostgres ? { server: async () => withoutExample((await serverDatabase()).store) } : {}),
 };
 
 for (const [kind, newStore] of Object.entries(stores)) {
@@ -74,9 +87,9 @@ for (const [kind, newStore] of Object.entries(stores)) {
     assert.equal(v.requests[0].stage, 'completed');
     assert.equal(v.requests[0].ev.stock, 4, 'one fewer in stock');
     await assert.rejects(svc.completeHandover(DEALER, requestId), /Confirm the handover/, 'only once');
-    const staff = await svc.staffView();
-    assert.deepEqual(staff.totals, { requests: 1, waiting: 0, accepted: 1, completed: 1 });
-    assert.equal(staff.requests[0].save_month, 91);
+    const admin = await svc.adminView();
+    assert.deepEqual(admin.totals, { requests: 1, waiting: 0, accepted: 1, completed: 1 });
+    assert.equal(admin.requests[0].save_month, 91);
   });
 
   test(`${kind}: offers above the 30% limit are refused`, async () => {
@@ -154,6 +167,35 @@ for (const [kind, newStore] of Object.entries(stores)) {
     assert.equal((await svc.dealerView(DEALER)).requests.length, 1);
   });
 
+  test(`${kind}: concurrent dealer edits keep one offer, and declined offers stay closed`, async () => {
+    const store = await newStore();
+    const svc = new Ev360Service(store);
+    await svc.requestOffers(DRIVER, EV);
+    const [request] = await store.all('requests');
+    const send = (price) => svc.sendOffer(DEALER, { requestId: request.id, price, tradeinValue: 1600, months: 36 });
+    await Promise.all([send(5000), send(5100)]);
+    const offers = await store.all('offers', { request_id: request.id });
+    assert.equal(offers.length, 1);
+    await store.update('offers', offers[0].id, { status: 'declined' }, { status: 'sent' });
+    await assert.rejects(send(5300), /declined/);
+    await assert.rejects(svc.acceptOffer(DRIVER, offers[0].id), /not found/);
+    assert.equal((await svc.driverView(DRIVER)).offers.length, 0);
+    assert.equal((await svc.dealerView(DEALER)).requests[0].my_offer.status, 'declined');
+    assert.equal((await svc.dealerView(OTHER)).requests[0].my_offer, null);
+  });
+
+  test(`${kind}: simultaneous decline and send cannot leave an active offer`, async () => {
+    const { svc, requestId } = await withRequest();
+    const [decline] = await Promise.allSettled([
+      svc.declineRequest(DEALER, requestId, { reason: 'stock' }),
+      svc.sendOffer(DEALER, { requestId, price: 5000, tradeinValue: 1600, months: 36 }),
+    ]);
+    assert.equal(decline.status, 'fulfilled');
+    const request = (await svc.dealerView(DEALER)).requests[0];
+    assert.equal(request.declined.reason, 'stock');
+    assert.notEqual(request.my_offer?.status, 'sent');
+  });
+
   test(`${kind}: an offer whose terms changed after the 30% check is not accepted`, async () => {
     const store = await newStore();
     const svc = new Ev360Service(store);
@@ -170,7 +212,7 @@ for (const [kind, newStore] of Object.entries(stores)) {
     const svc = await setup();
     const d = await svc.driverView('drv_test_3'); // drives about 78 km a day
     assert.deepEqual(d.evs.filter((e) => e.type === '3W').map((e) => [e.model, e.covers_day]), [
-      ['Test E-tuk-tuk', true], ['Test E-tuk-tuk Plus', true], ['Test E-tuk-tuk Mini', false],
+      ['E-tuk-tuk', true], ['E-tuk-tuk Plus', true], ['E-tuk-tuk Mini', false],
     ]);
     assert.equal(d.evs[0].type, '3W');
     await assert.rejects(svc.requestOffers('drv_test_3', 'ev_test_3w_d'), /out of stock/);
@@ -184,7 +226,7 @@ for (const [kind, newStore] of Object.entries(stores)) {
     await svc.requestOffers(DRIVER, 'ev_test_4w_a');
     assert.equal((await svc.dealerView(DEALER)).requests.length, 0, 'sells no cars');
     const [r] = (await svc.dealerView('dlr_test_c')).requests;
-    assert.deepEqual([r.type, r.old_type, r.ev.model], ['4W', '3W', 'Test E-car City']);
+    assert.deepEqual([r.type, r.old_type, r.ev.model], ['4W', '3W', 'E-car City']);
   });
 
   test(`${kind}: a product change shows in the plan at once, but not in a running trade-in`, async () => {
@@ -192,12 +234,12 @@ for (const [kind, newStore] of Object.entries(stores)) {
     const planOf = async (id) => (await svc.driverView(id)).evs[0].plan;
     for (const other of ['prd_test_down10', 'prd_test_down0']) await svc.editProduct(other, { active: false });
     const before = await planOf('drv_test_3');
-    assert.deepEqual([before.product, before.months, before.fee_pct, before.cash_down], ['Test 20% down', 36, 18, 50]);
+    assert.deepEqual([before.product, before.months, before.fee_pct, before.cash_down], ['20% down', 36, 18, 50]);
 
     await svc.requestOffers(DRIVER, EV);
     const requestId = (await svc.dealerView(DEALER)).requests[0].id;
-    const staff = await svc.editProduct('prd_test_standard', { fee_pct: 0, terms: [48, 24, 24] });
-    assert.deepEqual(staff.products[0].terms, [24, 48], 'sorted, without doubles');
+    const admin = await svc.editProduct('prd_test_standard', { fee_pct: 0, terms: [48, 24, 24] });
+    assert.deepEqual(admin.products[0].terms, [24, 48], 'sorted, without doubles');
     const after = await planOf('drv_test_3');
     assert.deepEqual([after.months, after.fee_pct, after.total_fee], [48, 0, 0]);
 
@@ -211,13 +253,13 @@ for (const [kind, newStore] of Object.entries(stores)) {
     await assert.rejects(svc.requestOffers('drv_test_3', EV), /No repayment plan/);
   });
 
-  test(`${kind}: a dealer signs in with the password staff made, until it changes or is blocked`, async () => {
+  test(`${kind}: a dealer signs in with the password admin made, until it changes or is blocked`, async () => {
     const svc = await setup();
     const as = async (password, code = DEALER) => `Bearer ${(await svc.signIn({ role: 'dealer', code, password })).token}`;
     const first = await svc.newDealerPassword(DEALER);
-    assert.ok(!JSON.stringify(first.staff).includes(first.password), 'shown once, never in the staff page');
-    assert.equal(first.staff.dealers.find((d) => d.id === DEALER).access, 'on');
-    await assert.rejects(as('demo'), /Wrong code or password/, 'the local password stops working');
+    assert.ok(!JSON.stringify(first.admin).includes(first.password), 'shown once, never in the admin page');
+    assert.equal(first.admin.dealers.find((d) => d.id === DEALER).access, 'on');
+    await assert.rejects(as(process.env.DEALER_PASSWORD), /Wrong code or password/, 'the local password stops working');
     const session = await as(` ${first.password} `);
     assert.equal(await svc.dealerFrom(session), DEALER);
 
@@ -230,7 +272,7 @@ for (const [kind, newStore] of Object.entries(stores)) {
     await assert.rejects(as(second.password), /Wrong/);
 
     await svc.blockDealer(OTHER); // never had a password
-    await assert.rejects(as('demo', OTHER), /Wrong/);
+    await assert.rejects(as(process.env.DEALER_PASSWORD, OTHER), /Wrong/);
     await assert.rejects(as('', OTHER), /Wrong/);
   });
 
@@ -256,10 +298,11 @@ for (const [kind, newStore] of Object.entries(stores)) {
     assert.equal((await svc.hostHome('drv_test_3')).ev360.offers, 1);
   });
 
-  test(`${kind}: staff can add a product, and bad settings are refused`, async () => {
+  test(`${kind}: admin can add a product, and bad settings are refused`, async () => {
     const svc = await setup();
     const good = { name: 'Short plan', types: ['3W'], terms: [6, 12], min_down_pct: 10, fee_pct: 12, min_earn_month: 100, min_months_driving: 0, share_pct: 25, active: true };
-    assert.equal((await svc.addProduct(good)).products.length, 4);
+    const before = (await svc.adminView()).products.length;
+    assert.equal((await svc.addProduct(good)).products.length, before + 1);
     for (const [bad, message] of [[{ fee_pct: 19 }, /fee_pct/], [{ share_pct: 31 }, /share_pct/], [{ terms: [] }, /term/], [{ terms: [6.5] }, /whole/], [{ types: ['5W'] }, /vehicle type/], [{ name: ' ' }, /name/]]) {
       await assert.rejects(svc.addProduct({ ...good, ...bad }), message);
     }
@@ -293,7 +336,7 @@ for (const [kind, newStore] of Object.entries(stores)) {
     }
     const results = await Promise.allSettled(ids.map((x) => svc.completeHandover(DEALER, x)));
     assert.deepEqual(results.map((r) => r.status).sort(), ['fulfilled', 'rejected']);
-    assert.equal((await svc.staffView()).evs.find((e) => e.id === EV).stock, 0);
+    assert.equal((await svc.adminView()).evs.find((e) => e.id === EV).stock, 0);
   });
 }
 
@@ -339,6 +382,32 @@ for (const [kind, newStore] of Object.entries(stores)) {
     assert.deepEqual([o.tradein_value, o.cash_down, o.balance, o.needs_approval], [0, 500, 4500, true], 'nothing is traded in');
   });
 
+  test(`${kind}: a blocked dealer cannot be chosen from a pending or stale offer`, async () => {
+    const { store, svc, requestId } = await start();
+    await svc.sendOffer(DEALER, { requestId, price: 5000, tradeinValue: 1600, months: 36 });
+    const [sent] = await store.all('offers');
+    assert.equal((await svc.hostHome(DRIVER)).ev360.offers, 1);
+    await svc.blockDealer(DEALER);
+    const pending = await svc.driverView(DRIVER);
+    assert.deepEqual(pending.offers, []);
+    assert.equal(pending.all_declined, false, 'another eligible dealer can still answer');
+    assert.equal((await svc.hostHome(DRIVER)).ev360.offers, 0);
+    await assert.rejects(svc.acceptOffer(DRIVER, sent.id), /not found/i);
+    assert.equal(await store.accept(sent), 'missing', 'the store also rejects an offer fetched before the block');
+    await svc.declineRequest(OTHER, requestId, { reason: 'stock' });
+    assert.equal((await svc.driverView(DRIVER)).all_declined, true);
+    assert.equal((await svc.cancelRequest(DRIVER)).driver.stage, 'new');
+  });
+
+  test(`${kind}: blocking a dealer keeps previously accepted offers in the driver history`, async () => {
+    const { store, svc, requestId } = await start();
+    await svc.sendOffer(DEALER, { requestId, price: 5000, tradeinValue: 1600, months: 36 });
+    const [sent] = await store.all('offers');
+    await svc.acceptOffer(DRIVER, sent.id);
+    await svc.blockDealer(DEALER);
+    assert.equal((await svc.driverView(DRIVER)).accepted.id, sent.id);
+  });
+
   test(`${kind}: a dealer declines with a reason, and the driver can choose again`, async () => {
     const { store, svc, requestId } = await start();
     await svc.sendOffer(DEALER, { requestId, price: 5000, tradeinValue: 1600, months: 36 });
@@ -347,7 +416,7 @@ for (const [kind, newStore] of Object.entries(stores)) {
     await assert.rejects(svc.declineRequest('dlr_test_c', requestId, { reason: 'stock' }), /not found/, 'sells no tuk-tuks');
     await svc.declineRequest(DEALER, requestId, { reason: 'papers', note: ' Vehicle card missing ' });
     let d = await svc.driverView(DRIVER);
-    assert.deepEqual([d.offers.length, d.declines, d.all_declined], [0, [{ dealer: 'Test Dealer A', reason: 'papers', note: 'Vehicle card missing' }], false]);
+    assert.deepEqual([d.offers.length, d.declines, d.all_declined], [0, [{ dealer: 'EV Dealer A', reason: 'papers', note: 'Vehicle card missing' }], false]);
     await assert.rejects(svc.acceptOffer(DRIVER, sent.id), /not found/i, 'the offer was taken back');
     await assert.rejects(svc.sendOffer(DEALER, { requestId, price: 5000, tradeinValue: 1600, months: 36 }), /declined/);
     await assert.rejects(svc.declineRequest(DEALER, requestId, { reason: 'stock' }), /declined/);
@@ -369,7 +438,7 @@ for (const [kind, newStore] of Object.entries(stores)) {
     await svc.acceptOffer(DRIVER, d.offers[0].id);
     await assert.rejects(svc.cancelRequest(DRIVER), /no open request/);
     await assert.rejects(svc.declineRequest(DEALER, again.id, { reason: 'stock' }), /closed/);
-    assert.deepEqual((await svc.staffView()).requests.map((r) => r.stage).sort(), ['accepted', 'cancelled']);
+    assert.deepEqual((await svc.adminView()).requests.map((r) => r.stage).sort(), ['accepted', 'cancelled']);
   });
 
   test(`${kind}: accepting and cancelling at the same moment leaves one of them`, async () => {
@@ -378,6 +447,29 @@ for (const [kind, newStore] of Object.entries(stores)) {
     const [offer] = (await svc.driverView(DRIVER)).offers;
     const results = await Promise.allSettled([svc.cancelRequest(DRIVER), svc.acceptOffer(DRIVER, offer.id)]);
     assert.deepEqual(results.map((r) => r.status).sort(), ['fulfilled', 'rejected']);
+  });
+
+  test(`${kind}: two handovers keep dealer repayments and admin decline counts separate`, async () => {
+    const { svc, requestId } = await start();
+    const secondDriver = 'drv_test_2';
+    await svc.requestOffers(secondDriver, EV);
+    const secondRequest = (await svc.dealerView(DEALER)).requests.find((r) => r.id !== requestId).id;
+    await svc.declineRequest(OTHER, secondRequest, { reason: 'stock' });
+    for (const [driver, id] of [[DRIVER, requestId], [secondDriver, secondRequest]]) {
+      await svc.sendOffer(DEALER, { requestId: id, price: 5000, tradeinValue: 1600, months: 36 });
+      const [offer] = (await svc.driverView(driver)).offers;
+      await svc.acceptOffer(driver, offer.id);
+      const { driver: proposed } = await svc.proposeHandover(driver, { at: tomorrow() });
+      await svc.confirmHandover(DEALER, id, proposed.handover_at);
+      await svc.completeHandover(DEALER, id);
+    }
+    const dealer = await svc.recordPayment(DEALER, requestId, 1);
+    assert.equal(dealer.requests.find((r) => r.id === requestId).repayments.paid_count, 1);
+    assert.equal(dealer.requests.find((r) => r.id === secondRequest).repayments.paid_count, 0);
+    assert.ok((await svc.dealerView(OTHER)).requests.every((r) => r.repayments === null && r.driver === null));
+    const admin = await svc.adminView();
+    assert.equal(admin.requests.find((r) => r.id === requestId).declined, 0);
+    assert.equal(admin.requests.find((r) => r.id === secondRequest).declined, 1);
   });
 
   test(`${kind}: after the handover, the dealer records the payments and both see what is left`, async () => {
@@ -411,7 +503,7 @@ for (const [kind, newStore] of Object.entries(stores)) {
   });
 }
 
-const ENV = ['NODE_ENV', 'SUPABASE_URL', 'SUPABASE_SERVICE_ROLE_KEY', 'SESSION_SECRET', 'STAFF_PASSWORD'];
+const ENV = ['NODE_ENV', 'SUPABASE_URL', 'SUPABASE_SERVICE_ROLE_KEY', 'SESSION_SECRET', 'ADMIN_PASSWORD', 'DEALER_PASSWORD', 'EV360_DEMO', 'EV360_LOCAL_DB'];
 async function withEnv(values, run) {
   const before = { ...process.env };
   const apply = (from) => {
@@ -430,41 +522,53 @@ async function withEnv(values, run) {
 
 test('sign-in: roles do not mix, and guessing is slowed down', async () => {
   const svc = new Ev360Service(new MemoryStore());
-  const staff = `Bearer ${(await svc.signIn({ role: 'staff', password: 'demo' })).token}`;
-  const dealer = `Bearer ${(await svc.signIn({ role: 'dealer', code: 'DLR_test_b ', password: 'demo' })).token}`;
+  const admin = `Bearer ${(await svc.signIn({ role: 'admin', password: 'test-admin-account' })).token}`;
+  const dealer = `Bearer ${(await svc.signIn({ role: 'dealer', code: 'DLR_test_b ', password: 'test-dealer-account' })).token}`;
   const driver = `Bearer ${redeem(issueCode(DRIVER)).token}`;
-  svc.assertStaff(staff);
+  svc.assertAdmin(admin);
   assert.equal(await svc.dealerFrom(dealer), OTHER);
-  for (const bad of [dealer, driver, undefined]) assert.throws(() => svc.assertStaff(bad), /Sign in/);
-  for (const bad of [staff, driver, undefined]) await assert.rejects(svc.dealerFrom(bad), /Sign in/);
-  for (const bad of [staff, dealer]) assert.throws(() => driverFrom(bad), /driver app/);
+  for (const bad of [dealer, driver, undefined]) assert.throws(() => svc.assertAdmin(bad), /Sign in/);
+  for (const bad of [admin, driver, undefined]) await assert.rejects(svc.dealerFrom(bad), /Sign in/);
+  for (const bad of [admin, dealer]) assert.throws(() => driverFrom(bad), /driver app/);
   for (let i = 0; i < 5; i++) await assert.rejects(svc.signIn({ role: 'dealer', code: 'dlr_test_c', password: 'x' }), /Wrong/);
-  await assert.rejects(svc.signIn({ role: 'dealer', code: 'dlr_test_c', password: 'demo' }), /Too many/);
-  await svc.signIn({ role: 'dealer', code: DEALER, password: 'demo' }); // others are not held up
+  await assert.rejects(svc.signIn({ role: 'dealer', code: 'dlr_test_c', password: 'test-dealer-account' }), /Too many/);
+  await svc.signIn({ role: 'dealer', code: DEALER, password: 'test-dealer-account' }); // others are not held up
 });
 
-test('sign-in: on a server the local password never works and staff need a long one', async () => {
+test('sign-in: no local password in production and demo credentials must be strong, distinct and current', async () => {
   const svc = new Ev360Service(new MemoryStore());
   const server = (more) => ({ NODE_ENV: 'production', SESSION_SECRET: 'only-for-this-test', ...more });
-  const local = `Bearer ${(await svc.signIn({ role: 'dealer', code: DEALER, password: 'demo' })).token}`;
+  const local = `Bearer ${(await svc.signIn({ role: 'dealer', code: DEALER, password: 'test-dealer-account' })).token}`;
   await withEnv(server(), async () => {
-    await assert.rejects(svc.signIn({ role: 'dealer', code: DEALER, password: 'demo' }), /Wrong/);
-    await assert.rejects(svc.signIn({ role: 'staff', password: 'demo' }), /Wrong/);
-    await assert.rejects(svc.signIn({ role: 'staff', password: '' }), /Wrong/);
+    await assert.rejects(svc.signIn({ role: 'dealer', code: DEALER, password: 'test-dealer-account' }), /Wrong/);
+    await assert.rejects(svc.signIn({ role: 'admin', password: 'test-admin-account' }), /Wrong/);
+    await assert.rejects(svc.signIn({ role: 'admin', password: '' }), /Wrong/);
     await assert.rejects(svc.dealerFrom(local), /Sign in/);
   });
-  await withEnv(server({ STAFF_PASSWORD: 'short' }), () => assert.rejects(svc.signIn({ role: 'staff', password: 'short' }), /Wrong/));
+  await withEnv(server({ ADMIN_PASSWORD: 'short' }), () => assert.rejects(svc.signIn({ role: 'admin', password: 'short' }), /Wrong/));
+  await withEnv(server({ ADMIN_PASSWORD: 'a long enough one' }), () =>
+    assert.rejects(svc.signIn({ role: 'admin', password: 'a long enough one' }), /Wrong/));
+  const demo = { NODE_ENV: 'development', EV360_DEMO: 'true', ADMIN_PASSWORD: 'a long enough one' };
+  for (const settings of [{ ADMIN_PASSWORD: 'short' }, { DEALER_PASSWORD: demo.ADMIN_PASSWORD }]) {
+    await withEnv({ ...demo, ...settings }, () =>
+      assert.rejects(svc.signIn({ role: 'admin', password: process.env.ADMIN_PASSWORD }), /Wrong/));
+  }
   let session;
-  await withEnv(server({ STAFF_PASSWORD: 'a long enough one' }), async () => {
-    session = `Bearer ${(await svc.signIn({ role: 'staff', password: 'a long enough one' })).token}`;
-    svc.assertStaff(session);
+  await withEnv(demo, async () => {
+    session = 'Bearer ' + (await svc.signIn({ role: 'admin', password: demo.ADMIN_PASSWORD })).token;
+    svc.assertAdmin(session);
   });
-  await withEnv(server({ STAFF_PASSWORD: 'another long enough one' }), async () => assert.throws(() => svc.assertStaff(session), /Sign in/, 'a new password ends old sessions'));
+  await withEnv({ ...demo, ADMIN_PASSWORD: 'another long enough one' }, async () =>
+    assert.throws(() => svc.assertAdmin(session), /Sign in/, 'a new password ends old sessions'));
 });
 
 test('session: only a fresh code from the driver app opens a session, and only for that driver', async () => {
   const code = issueCode(DRIVER);
+  const expiresSoon = issueCode(DRIVER);
   const { token } = redeem(code);
+  assert.throws(() => redeem(code), /driver app/, 'a code can only be exchanged once');
+  assert.throws(() => driverFrom(token), /driver app/, 'a Bearer header is required');
+  assert.throws(() => driverFrom(`Bearer ${token}.suffix`), /driver app/);
   assert.equal(driverFrom(`Bearer ${token}`), DRIVER);
   assert.throws(() => driverFrom(`Bearer ${code}`), /driver app/, 'a code is not a session');
   assert.throws(() => redeem(token), /driver app/, 'a session is not a code');
@@ -473,7 +577,7 @@ test('session: only a fresh code from the driver app opens a session, and only f
   const { now } = Date;
   try {
     Date.now = () => now() + 61_000;
-    assert.throws(() => redeem(code), /driver app/, 'a code lasts one minute');
+    assert.throws(() => redeem(expiresSoon), /driver app/, 'a code lasts one minute');
     assert.equal(driverFrom(`Bearer ${token}`), DRIVER);
     Date.now = () => now() + 9 * 3600_000;
     assert.throws(() => driverFrom(`Bearer ${token}`), /driver app/, 'a session ends');
@@ -485,12 +589,44 @@ test('session: only a fresh code from the driver app opens a session, and only f
 test('test data never runs in production, and half the settings is an error', async () => {
   await withEnv({ NODE_ENV: 'production' }, () => assert.rejects(createStore, /No database/));
   await withEnv({ SUPABASE_URL: 'http://local.test' }, () => assert.rejects(createStore, /Set both/));
-  await withEnv({}, async () => assert.ok((await createStore()) instanceof MemoryStore));
+  await withEnv({}, () => assert.rejects(createStore, /No database/));
+  await withEnv({ NODE_ENV: 'production', EV360_DEMO: 'true' }, () => assert.rejects(createStore, /isolated/));
+  await withEnv({ EV360_LOCAL_DB: 'data' }, () => assert.rejects(createStore, /isolated/));
+  await withEnv({ EV360_DEMO: 'true', SUPABASE_URL: 'http://local.test', SUPABASE_SERVICE_ROLE_KEY: 'test' }, () => assert.rejects(createStore, /isolated/));
+  await withEnv({ EV360_DEMO: 'true' }, () => assert.rejects(createStore, /isolated/));
+  await withEnv({ NODE_ENV: 'staging', EV360_DEMO: 'true' }, () => assert.rejects(createStore, /isolated/));
+  await withEnv({ NODE_ENV: 'test', EV360_DEMO: 'true' }, async () => {
+    const store = await createStore();
+    assert.ok(store instanceof SupabaseStore);
+    assert.ok((await store.all('drivers')).length > 0);
+    await store.onModuleDestroy();
+  });
 });
 
 test('database: refuses a project without the EV360 MVP tables', async () => {
   await (await localDatabase()).store.check();
   await assert.rejects((await localDatabase({ migrate: false })).store.check(), /not set up for the EV360 MVP/);
+});
+
+test('database: a failed request or withdrawal rolls back all related records', async () => {
+  const { store, pg } = await localDatabase();
+  const svc = new Ev360Service(store);
+  await pg.exec(`reset role;
+    alter table public.requests add constraint force_failure check (false);
+    set role service_role;`);
+  await assert.rejects(svc.requestOffers(DRIVER, EV), /Creating the request/);
+  assert.equal((await store.all('drivers', { id: DRIVER }))[0].stage, 'new');
+  assert.deepEqual(await store.all('comparisons'), []);
+  await pg.exec('reset role; alter table public.requests drop constraint force_failure; set role service_role;');
+  await svc.requestOffers(DRIVER, EV);
+  const [{ id: requestId }] = await store.all('requests');
+  await svc.sendOffer(DEALER, { requestId, price: 5000, tradeinValue: 1600, months: 36 });
+  await pg.exec(`reset role;
+    alter table public.offers add constraint force_failure check (status <> 'declined');
+    set role service_role;`);
+  await assert.rejects(svc.declineRequest(DEALER, requestId, { reason: 'stock' }), /Declining the request/);
+  assert.deepEqual(await store.all('declines'), []);
+  assert.equal((await store.all('offers'))[0].status, 'sent');
 });
 
 test('database: browsers cannot read tables or accept offers', async () => {
@@ -503,11 +639,15 @@ test('database: browsers cannot read tables or accept offers', async () => {
     await assert.rejects(pg.query("select public.ev360_accept_offer('a', 'b', 1, 1, 1)"), /permission denied/);
     await assert.rejects(pg.query("select public.ev360_complete_handover('a')"), /permission denied/);
     await assert.rejects(pg.query("select public.ev360_cancel_request('a')"), /permission denied/);
+    await assert.rejects(pg.query("select public.ev360_create_request('{}', '{}', 0)"), /permission denied/);
+    await assert.rejects(pg.query("select public.ev360_save_offer('{}')"), /permission denied/);
+    await assert.rejects(pg.query("select public.ev360_dealer_decline('{}')"), /permission denied/);
   }
 });
 
 test('supabase/test-data.sql is up to date (run pnpm seed:sql)', () => {
-  assert.equal(readFileSync(new URL('../../../supabase/test-data.sql', import.meta.url), 'utf8'), testDataSql());
+  const checkedIn = readFileSync(new URL('../../../supabase/test-data.sql', import.meta.url), 'utf8');
+  assert.equal(checkedIn.replaceAll('\r\n', '\n'), testDataSql());
 });
 
 test('rules: the shortest allowed term within the safe limit', () => {

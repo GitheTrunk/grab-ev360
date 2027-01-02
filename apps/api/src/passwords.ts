@@ -1,4 +1,4 @@
-// Passwords for dealers and staff. Drivers have none: the driver app says who they are.
+// Passwords for dealers and admin. Drivers have none: the driver app says who they are.
 import { HttpException, HttpStatus } from '@nestjs/common';
 import { createHash, randomBytes, randomInt, scrypt, timingSafeEqual } from 'node:crypto';
 
@@ -30,17 +30,15 @@ export const sameText = (a: string, b: string) => {
   return timingSafeEqual(digest(a), digest(b));
 };
 
-export const production = () => process.env.NODE_ENV === 'production';
-/** On a developer's computer everyone's password is `demo`, unless one has been made. Never on a server. */
-export const LOCAL_PASSWORD = 'demo';
-
-/** The staff password, from the settings. Without one, nobody can sign in as staff on a server. */
-export function staffPassword() {
-  const set = process.env.STAFF_PASSWORD;
-  if (production()) return set && set.length >= 12 ? set : null;
-  return set || LOCAL_PASSWORD;
+/** Process-local credentials for explicitly enabled demos. */
+export function demoPassword(role: 'admin' | 'dealer' | 'driver') {
+  const { ADMIN_PASSWORD, DEALER_PASSWORD, DRIVER_PASSWORD } = process.env;
+  const all = [ADMIN_PASSWORD, DEALER_PASSWORD, DRIVER_PASSWORD].filter(Boolean);
+  if (new Set(all).size < all.length) return null;
+  const value = { admin: ADMIN_PASSWORD, dealer: DEALER_PASSWORD, driver: DRIVER_PASSWORD }[role];
+  return value && value.length >= 12 && value.length <= 200 && value.trim() === value ? value : null;
 }
-export const staffVersion = (password: string) => createHash('sha256').update(`staff:${password}`).digest('base64url').slice(0, 16);
+export const adminVersion = (password: string) => createHash('sha256').update(`admin:${password}`).digest('base64url').slice(0, 16);
 
 const WINDOW = 60_000;
 const TRIES = 5;

@@ -1,0 +1,187 @@
+@import "tailwindcss";
+@import "tw-animate-css";
+
+/*
+ * The Figma design system in Tailwind. Colors, corners and text styles have the same names as in Figma.
+ * The color values come from packages/design-tokens through src/styles/tokens.ts. Change them there, not here.
+ */
+@theme {
+  --font-sans: Inter, Hanuman, "Noto Sans Khmer", "Khmer UI", ui-sans-serif, system-ui, sans-serif;
+  --color-primary: var(--ev-brand);
+  --color-on-primary: var(--ev-white);
+  --color-primary-hover: var(--ev-brand-hover);
+  --color-button: var(--ev-button);
+  --color-button-hover: var(--ev-button-hover);
+  --color-primary-text: var(--ev-brand-dark);
+  --color-primary-soft: var(--ev-brand-light);
+  --color-forest: var(--ev-forest);
+  --color-header: var(--ev-header);
+  --color-header-2: var(--ev-header-end);
+  --color-mint: var(--ev-mint);
+  --color-text: var(--ev-ink);
+  --color-text-2: var(--ev-muted);
+  --color-text-disabled: var(--ev-ink-disabled);
+  --color-bubble: var(--ev-paper);
+  --color-bg: var(--ev-canvas);
+  --color-surface: var(--ev-white);
+  --color-border: var(--ev-line);
+  --color-border-strong: var(--ev-line-strong);
+  --color-disabled: var(--ev-disabled);
+  --color-tag: var(--ev-tag);
+  --color-ribbon: var(--ev-petrol);
+  --color-chart: var(--ev-chart);
+  --color-link: var(--ev-link);
+  --color-scrim: var(--ev-ink);
+  --color-success: var(--ev-success);
+  --color-success-soft: var(--ev-success-soft);
+  --color-success-text: var(--ev-success-ink);
+  --color-warning: var(--ev-warning);
+  --color-warning-soft: var(--ev-warning-soft);
+  --color-warning-text: var(--ev-warning-ink);
+  --color-error: var(--ev-danger);
+  --color-error-soft: var(--ev-danger-soft);
+  --color-error-text: var(--ev-danger-ink);
+
+  /* The other names shadcn/ui components expect, so a part added later gets the same look. */
+  --color-background: var(--ev-white);
+  --color-foreground: var(--ev-ink);
+  --color-card: var(--ev-white);
+  --color-card-foreground: var(--ev-ink);
+  --color-popover: var(--ev-white);
+  --color-popover-foreground: var(--ev-ink);
+  --color-primary-foreground: var(--ev-white);
+  --color-secondary: var(--ev-mint);
+  --color-secondary-foreground: var(--ev-forest);
+  --color-muted: var(--ev-disabled);
+  --color-muted-foreground: var(--ev-muted);
+  --color-accent: var(--ev-brand-light);
+  --color-accent-foreground: var(--ev-brand-dark);
+  --color-destructive: var(--ev-danger);
+  --color-input: var(--ev-line-strong);
+  --color-ring: var(--ev-brand-dark);
+
+  /* Figma radius/8, 12 and 16. */
+  /* The Figma shadow on a toast. */
+  --shadow-float: 0 4px 16px rgb(18 23 38 / 12%);
+
+  --radius-field: 8px;
+  --radius-button: 12px;
+  --radius-card: 16px;
+}
+
+/*
+ * Dark mode of the dealer and staff websites. Only the colors change. Each pair of text and background is at least 4.5 to 1.
+ * White text on the green button stays white: that is on-primary, not surface.
+ */
+:root[data-theme="dark"] {
+  color-scheme: dark;
+  --color-bg: #0f1513;
+  --color-surface: #18201d;
+  --color-bubble: #222c28;
+  --color-disabled: #26302c;
+  --color-border: #2c3733;
+  --color-border-strong: #73837d;
+  --color-text: #e8efec;
+  --color-text-2: #a3b2ac;
+  --color-text-disabled: #73837d;
+  --color-mint: #16332a;
+  --color-forest: #9be8c3;
+  --color-primary-soft: #143a27;
+  --color-primary-text: #4ade80;
+  --color-button-hover: #00683a;
+  --color-chart: #22c55e;
+  --color-ribbon: #ff8a33;
+  --color-link: #7cb8ff;
+  --color-scrim: #000000;
+  --color-success-soft: #143a23;
+  --color-success-text: #86efac;
+  --color-warning-soft: #3d2e0a;
+  --color-warning-text: #fcd34d;
+  --color-error-soft: #45191a;
+  --color-error-text: #fca5a5;
+  --color-background: #18201d;
+  --color-foreground: #e8efec;
+  --color-card: #18201d;
+  --color-card-foreground: #e8efec;
+  --color-popover: #18201d;
+  --color-popover-foreground: #e8efec;
+  --color-secondary: #16332a;
+  --color-secondary-foreground: #9be8c3;
+  --color-muted: #26302c;
+  --color-muted-foreground: #a3b2ac;
+  --color-accent: #143a27;
+  --color-accent-foreground: #4ade80;
+  --color-input: #73837d;
+  --color-ring: #4ade80;
+}
+@custom-variant dark (&:where([data-theme="dark"], [data-theme="dark"] *));
+
+/* The new colors open as a circle from the switch. */
+::view-transition-old(root), ::view-transition-new(root) { animation: none; mix-blend-mode: normal; }
+
+/* The Figma text styles. Each one also has its Khmer style, with Hanuman and more room for the marks above and below. */
+@utility type-display { font-size: 1.875rem; line-height: 2.375rem; font-weight: 700; letter-spacing: -0.015em; &:lang(km) { font-size: 1.625rem; line-height: 2.875rem; font-weight: 700; letter-spacing: 0; } }
+@utility type-h1 { font-size: 1.5rem; line-height: 2rem; font-weight: 700; letter-spacing: -0.015em; &:lang(km) { font-size: 1.125rem; line-height: 2.125rem; font-weight: 700; letter-spacing: 0; } }
+@utility type-h2 { font-size: 1.25rem; line-height: 1.75rem; font-weight: 600; &:lang(km) { font-size: 1.125rem; line-height: 2.125rem; font-weight: 700; } }
+@utility type-h3 { font-size: 1rem; line-height: 1.5rem; font-weight: 600; &:lang(km) { font-size: 0.9375rem; line-height: 1.75rem; font-weight: 700; } }
+@utility type-figure { font-size: 2rem; line-height: 2.5rem; font-weight: 700; letter-spacing: -0.015em; &:lang(km) { font-size: 1.625rem; line-height: 2.875rem; font-weight: 700; letter-spacing: 0; } }
+@utility type-body-large { font-size: 1rem; line-height: 1.5rem; font-weight: 400; &:lang(km) { font-size: 0.875rem; line-height: 1.625rem; font-weight: 400; } }
+@utility type-body { font-size: 0.875rem; line-height: 1.25rem; font-weight: 400; &:lang(km) { font-size: 0.875rem; line-height: 1.625rem; font-weight: 400; } }
+@utility type-body-medium { font-size: 0.875rem; line-height: 1.25rem; font-weight: 500; &:lang(km) { font-size: 0.875rem; line-height: 1.625rem; font-weight: 400; } }
+@utility type-body-strong { font-size: 0.875rem; line-height: 1.25rem; font-weight: 600; &:lang(km) { font-size: 0.9375rem; line-height: 1.75rem; font-weight: 700; } }
+@utility type-caption { font-size: 0.75rem; line-height: 1rem; font-weight: 400; &:lang(km) { font-size: 0.75rem; line-height: 1.375rem; font-weight: 400; } }
+@utility type-caption-medium { font-size: 0.75rem; line-height: 1rem; font-weight: 500; &:lang(km) { font-size: 0.75rem; line-height: 1.375rem; font-weight: 400; } }
+@utility type-caption-strong { font-size: 0.75rem; line-height: 1rem; font-weight: 600; &:lang(km) { font-size: 0.75rem; line-height: 1.375rem; font-weight: 400; } }
+@utility type-button { font-size: 1rem; line-height: 1.5rem; font-weight: 600; &:lang(km) { font-size: 0.9375rem; line-height: 1.75rem; font-weight: 700; } }
+@utility type-button-small { font-size: 0.875rem; line-height: 1.25rem; font-weight: 600; &:lang(km) { font-size: 0.9375rem; line-height: 1.75rem; font-weight: 700; } }
+
+/* hover and keyboard focus. data-look shows the same state on the components page. */
+@custom-variant look-hover {
+  @media (hover: hover) { &:hover { @slot; } }
+  &[data-look="hover"] { @slot; }
+}
+@custom-variant look-focus {
+  &:focus-visible { @slot; }
+  &[data-look="focus"] { @slot; }
+}
+
+/* In the base layer, so a component can set its own look. */
+@layer base {
+  html { background: var(--color-bg); color: var(--color-text); }
+  body { margin: 0; font-size: 0.875rem; line-height: 1.25rem; -webkit-font-smoothing: antialiased; }
+  :focus-visible { outline: 2px solid var(--color-primary-text); outline-offset: 2px; }
+  button { cursor: pointer; }
+  button:disabled { cursor: not-allowed; }
+  *, ::before, ::after { border-color: var(--color-border); }
+  button, label, h1, h2, h3, p, li, td, b, span { overflow-wrap: anywhere; }
+  input, select, textarea { min-width: 0; max-width: 100%; }
+  /* Khmer needs more room between the lines. */
+  html:lang(km) body { line-height: 1.625rem; }
+  html:lang(km) :is(h1, h2, h3, p, th, td, select, input, option, a, span, button, label) { line-height: 1.75; letter-spacing: normal; }
+}
+
+html:has(dialog[open]) { overflow: hidden; }
+dialog { overscroll-behavior: contain; }
+/* iPhone Safari zooms the page into any field with text under 16px. */
+@media (pointer: coarse) { input, select, textarea { font-size: 16px; } }
+.scroll-thin::-webkit-scrollbar { width: 6px; }
+.scroll-thin::-webkit-scrollbar-thumb { background: var(--color-border); border-radius: 3px; }
+@keyframes pop { from { transform: translateY(6px); opacity: 0 } to { transform: none; opacity: 1 } }
+.pop { animation: pop .25s ease-out; }
+@keyframes sheet { from { transform: translateY(100%) } to { transform: none } }
+.sheet { animation: sheet .32s cubic-bezier(.2,.8,.2,1); }
+@keyframes fade { from { opacity: 0 } to { opacity: 1 } }
+.fade { animation: fade .2s ease-out; }
+@keyframes slide { from { transform: translateY(24px); opacity: 0 } to { transform: none; opacity: 1 } }
+.slide { animation: slide .28s ease-out backwards; }
+/* The alert: it springs in, its sign is drawn, and a line shows the time until a success goes away. */
+@keyframes alert-in { 0% { scale: .7; opacity: 0 } 45% { scale: 1.05; opacity: 1 } 80% { scale: .97 } 100% { scale: 1 } }
+.alert-in[data-state="open"], .alert-in[role="alert"] { animation: alert-in .35s ease-out; }
+@keyframes alert-draw { from { stroke-dashoffset: 1 } to { stroke-dashoffset: 0 } }
+.alert-draw { stroke-dasharray: 1; animation: alert-draw .3s ease-out backwards; }
+@keyframes alert-time { from { transform: scaleX(1) } to { transform: scaleX(0) } }
+.alert-time { animation: alert-time linear forwards; }
+@media (prefers-reduced-motion: reduce) {
+  .pop, .sheet, .fade, .slide, .alert-in[data-state="open"], .alert-in[role="alert"], .alert-draw { animation: none; }
+  .alert-time { display: none; }
+}

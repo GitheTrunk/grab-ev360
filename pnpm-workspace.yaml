@@ -1,6 +1,13 @@
 packages:
   - apps/*
+  - packages/*
 
 # fsevents ships a prebuilt binary, so its install script is not needed.
 allowBuilds:
+  '@scarf/scarf': false
   fsevents: false
+
+overrides:
+  '@react-native/metro-config': 0.88.2
+  'node-forge@<1.5.0': 1.5.0
+  '@expo/fingerprint>minimatch': ^11.0.10

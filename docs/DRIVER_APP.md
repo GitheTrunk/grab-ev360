@@ -1,41 +1,18 @@
-# EV360 inside the driver app
+# How a driver enters EV360
 
-EV360 is a mini app. The driver never signs in: the driver app opens it and says who the driver is, after the driver agrees.
+The two clients call the same NestJS session routes. [API.md](API.md) describes the payloads.
 
-## How it opens
+## Isolated demo
 
-```
-driver app ── driver taps EV360 ──> permission sheet ── Allow ──> one-minute code ──> EV360 API ──> session (8 hours)
-```
+1. The client checks `GET /v1/health`. The web route `/app` is the driver sign-in everywhere. With demo mode enabled, the web route `/tools` and the native demo screen offer synthetic driver profiles for the team. No driver page links to `/tools`, and a hosted build does not have it.
+2. The driver chooses a profile and reviews permission to use profile, vehicle, trips and earnings information. The client sends these four scopes to `POST /v1/host/drivers/:id/authorize`.
+3. The server issues a single-use code valid for one minute. The client posts it to `/v1/session` to get an eight-hour bearer token. By default, restarting the API invalidates demo sessions while retaining disk data.
+4. The driver reviews the current vehicle, trade-in choice, outstanding balance and other loan payments. The API supplies estimates and available finance products. It checks the selected offer against the driver's eligibility before accepting.
 
-| Step | Here, in the stand-in app | With Grab |
-|---|---|---|
-| Ask and identify | `POST /host/drivers/:id/authorize` | `IdentityModule.authorize()` with GrabID |
-| Swap the code | `POST /session` checks our own signature | The API exchanges the code with GrabID |
-| Close | `leave()` goes back to `/app` | `ContainerModule.close()` |
+The demo lets anyone on the demo network select a synthetic driver. Keep personal information out of demo records. Code redemption state is local to one API process.
 
-Only `apps/web/src/host/bridge.ts` and `redeem` in `apps/api/src/session.ts` change for a real driver app. The modules are in Grab's public package [`@grabjs/superapp-sdk`](https://github.com/grab/superapp-sdk). Its documents describe the Grab passenger app; **ask Grab if the driver app opens mini apps in the same way.** A client id must also come from Grab.
+## Hosted accounts
 
-`/app` is a stand-in, not a copy of Grab's app: own look, no Grab logo, test drivers only. On a server it opens only with `DEMO_HOST=true`.
+A driver enters an email and password. NestJS authenticates through Supabase Auth and checks an active driver profile before returning an access token. [Provision the profile](database.md) against the correct driver record first. Hosted users must sign in again after token expiry. Signing out clears the client session.
 
-## What data comes from where
-
-| EV360 needs | Source | Driver types it? |
-|---|---|---|
-| Name, months driving | Driver app | No |
-| Vehicle, year | Driver app | No, only confirms |
-| Trips and distance per day | Driver app | No |
-| Earnings per day | Driver app | No |
-| Loans taken from earnings | Driver app | No |
-| Fuel cost | Worked out from distance, typical use and the fuel price. A ride platform does not see what fuel was bought | No |
-| Loans paid elsewhere | **Only the driver knows** | Yes, one question |
-| Condition of the old vehicle | The dealer, at the visit | No |
-
-Not asked for: phone number, passengers, location, documents.
-
-## Still open
-
-- Which of these fields may Grab share with a mini app in Cambodia, and under which scope names?
-- Stopping sharing ends the session on this phone. Deleting data EV360 already stored is not built.
-- The agreement itself is not stored yet (who agreed, to what, when).
-- A code can be used more than once during its one minute. GrabID codes work once.
+Driver history, daily records and costs must come from an authorized data source. No live Grab identity or trip feed is connected. The demo permission sheet does not provide legal consent records or a data deletion service. A partner integration needs an approved identity exchange, data-sharing scope, retention policy and revocation workflow before collecting real driver data.

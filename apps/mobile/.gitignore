@@ -1,0 +1,8 @@
+.expo/
+expo-env.d.ts
+android/
+ios/
+*.jks
+*.p8
+*.p12
+*.mobileprovision

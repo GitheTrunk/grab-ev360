@@ -4,17 +4,30 @@
 do $test$ begin
 
 update public.drivers set stage = 'new', offer_id = null, handover_at = null, handover_ok = false where id like 'drv\_test\_%';
+-- A database from before migration 20270107000000 does not have these tables yet.
+if to_regclass('public.holds') is not null then
+  delete from public.holds where offer_id in (select id from public.offers where driver_id like 'drv\_test\_%' or dealer_id like 'dlr\_test\_%');
+  delete from public.early_payments where offer_id in (select id from public.offers where driver_id like 'drv\_test\_%' or dealer_id like 'dlr\_test\_%');
+  delete from public.moved_payments where offer_id in (select id from public.offers where driver_id like 'drv\_test\_%' or dealer_id like 'dlr\_test\_%');
+  delete from public.daily_takes where offer_id in (select id from public.offers where driver_id like 'drv\_test\_%' or dealer_id like 'dlr\_test\_%');
+  delete from public.visits where driver_id like 'drv\_test\_%' or dealer_id like 'dlr\_test\_%';
+  delete from public.open_times where dealer_id like 'dlr\_test\_%';
+  update public.drivers set pay_daily = false where id like 'drv\_test\_%';
+end if;
+delete from public.trial_bookings where driver_id like 'drv\_test\_%';
+delete from public.referrals where referred_id like 'drv\_test\_%';
+delete from public.application_history where driver_id like 'drv\_test\_%';
 delete from public.payments where offer_id in (select id from public.offers where driver_id like 'drv\_test\_%' or dealer_id like 'dlr\_test\_%');
 delete from public.declines where dealer_id like 'dlr\_test\_%' or request_id in (select id from public.requests where driver_id like 'drv\_test\_%');
 delete from public.offers where driver_id like 'drv\_test\_%' or dealer_id like 'dlr\_test\_%';
 delete from public.requests where driver_id like 'drv\_test\_%';
 delete from public.comparisons where driver_id like 'drv\_test\_%';
-delete from public.events where text like 'Test D%' or text like any (array['Dara %','Sokha %','Vuthy %','Rithy %','Piseth %','Bopha %','Samnang %','Sovann %','Chenda %','Virak %','Ratha %','Sreymom %','Makara %','Kosal %','Phearum %','Sophal %','Chanthou %','Borey %','Veasna %','Narith %','Sothea %','Rachana %','Pheakdey %','Kunthea %','Sambath %','Thearith %','Mony %','Sreyneang %','Visal %','Monorom %','Leakhena %','Panha %']);
+delete from public.events where text like any (array['Test D%', 'EV Dealer A %','EV Dealer B %','EV Dealer C %', 'Dara %','Sokha %','Vuthy %','Rithy %','Piseth %','Bopha %','Samnang %','Sovann %','Chenda %','Virak %','Ratha %','Sreymom %','Makara %','Kosal %','Phearum %','Sophal %','Chanthou %','Borey %','Veasna %','Narith %','Sothea %','Rachana %','Pheakdey %','Kunthea %','Sambath %','Thearith %','Mony %','Sreyneang %','Visal %','Monorom %','Leakhena %','Panha %']);
 
 insert into public.vehicle_types (id, label, ev_model, ev_price, fuel_month, elec_month, maint_fuel, maint_ev, tradein_est) values
-  ('2W', 'E-moto', 'Test E-moto', 2400, 74, 28, 12, 5, 400),
-  ('3W', 'E-tuk-tuk', 'Test E-tuk-tuk', 5000, 175, 94, 20, 10, 1600),
-  ('4W', 'E-car', 'Test E-car', 28900, 325, 197, 35, 15, 6000)
+  ('2W', 'E-moto', 'E-moto', 2400, 74, 28, 12, 5, 400),
+  ('3W', 'E-tuk-tuk', 'E-tuk-tuk', 5000, 175, 94, 20, 10, 1600),
+  ('4W', 'E-car', 'E-car', 28900, 325, 197, 35, 15, 6000)
 on conflict (id) do nothing;
 
 insert into public.energy_prices (id, fuel_litre, kwh, updated_at) values
@@ -22,26 +35,26 @@ insert into public.energy_prices (id, fuel_litre, kwh, updated_at) values
 on conflict (id) do nothing;
 
 insert into public.dealers (id, name, area, types) values
-  ('dlr_test_a', 'Test Dealer A', 'Toul Kork', array['2W','3W']::text[]),
-  ('dlr_test_b', 'Test Dealer B', 'Sen Sok', array['3W','4W']::text[]),
-  ('dlr_test_c', 'Test Dealer C', 'Daun Penh', array['4W']::text[])
+  ('dlr_test_a', 'EV Dealer A', 'Toul Kork', array['2W','3W']::text[]),
+  ('dlr_test_b', 'EV Dealer B', 'Sen Sok', array['3W','4W']::text[]),
+  ('dlr_test_c', 'EV Dealer C', 'Daun Penh', array['4W']::text[])
 on conflict (id) do update set name = excluded.name, area = excluded.area, types = excluded.types;
 
 insert into public.evs (id, type, model, price, range_km, kwh_100km, stock) values
-  ('ev_test_2w_a', '2W', 'Test E-moto', 2400, 80, 3, 6),
-  ('ev_test_2w_b', '2W', 'Test E-moto Plus', 2900, 130, 3.2, 3),
-  ('ev_test_3w_a', '3W', 'Test E-tuk-tuk', 5000, 120, 9, 5),
-  ('ev_test_3w_b', '3W', 'Test E-tuk-tuk Plus', 5900, 160, 9.5, 2),
-  ('ev_test_3w_c', '3W', 'Test E-tuk-tuk Mini', 4300, 60, 8, 4),
-  ('ev_test_3w_d', '3W', 'Test E-tuk-tuk Cargo', 5400, 110, 10, 0),
-  ('ev_test_4w_a', '4W', 'Test E-car City', 13500, 220, 12, 4),
-  ('ev_test_4w_b', '4W', 'Test E-car', 28900, 350, 16, 3)
+  ('ev_test_2w_a', '2W', 'E-moto', 2400, 80, 3, 6),
+  ('ev_test_2w_b', '2W', 'E-moto Plus', 2900, 130, 3.2, 3),
+  ('ev_test_3w_a', '3W', 'E-tuk-tuk', 5000, 120, 9, 5),
+  ('ev_test_3w_b', '3W', 'E-tuk-tuk Plus', 5900, 160, 9.5, 2),
+  ('ev_test_3w_c', '3W', 'E-tuk-tuk Mini', 4300, 60, 8, 4),
+  ('ev_test_3w_d', '3W', 'E-tuk-tuk Cargo', 5400, 110, 10, 0),
+  ('ev_test_4w_a', '4W', 'E-car City', 13500, 220, 12, 4),
+  ('ev_test_4w_b', '4W', 'E-car', 28900, 350, 16, 3)
 on conflict (id) do update set type = excluded.type, model = excluded.model, price = excluded.price, range_km = excluded.range_km, kwh_100km = excluded.kwh_100km, stock = excluded.stock;
 
 insert into public.products (id, name, types, terms, min_down_pct, fee_pct, min_earn_month, min_months_driving, share_pct, needs_approval, active, created_at) values
-  ('prd_test_standard', 'Test 20% down', array['2W','3W','4W']::text[], array[12,24,36]::int[], 20, 18, 200, 6, 30, false, true, '2026-12-27T00:00:00.000Z'),
-  ('prd_test_down10', 'Test 10% down', array['2W','3W','4W']::text[], array[12,24,36]::int[], 10, 18, 600, 12, 30, true, true, '2026-12-27T00:01:00.000Z'),
-  ('prd_test_down0', 'Test 0% down', array['2W','3W','4W']::text[], array[12,24,36]::int[], 0, 18, 800, 24, 30, true, true, '2026-12-27T00:02:00.000Z')
+  ('prd_test_standard', '20% down', array['2W','3W','4W']::text[], array[12,24,36]::int[], 20, 18, 200, 6, 30, false, true, '2026-12-27T00:00:00.000Z'),
+  ('prd_test_down10', '10% down', array['2W','3W','4W']::text[], array[12,24,36]::int[], 10, 18, 600, 12, 30, true, true, '2026-12-27T00:01:00.000Z'),
+  ('prd_test_down0', '0% down', array['2W','3W','4W']::text[], array[12,24,36]::int[], 0, 18, 800, 24, 30, true, true, '2026-12-27T00:02:00.000Z')
 on conflict (id) do update set name = excluded.name, types = excluded.types, terms = excluded.terms, min_down_pct = excluded.min_down_pct, fee_pct = excluded.fee_pct, min_earn_month = excluded.min_earn_month, min_months_driving = excluded.min_months_driving, share_pct = excluded.share_pct, needs_approval = excluded.needs_approval, active = excluded.active, created_at = excluded.created_at;
 
 insert into public.drivers (id, name, type, old_vehicle, old_year, earn_day, debt_day, other_debt_day, months_driving, stage, offer_id, handover_at, handover_ok, trade_in, vehicle_loan, completed_at) values
@@ -863,3 +876,66 @@ insert into public.driver_days (id, driver_id, day, trips, km, earnings, fuel_co
 on conflict (id) do update set driver_id = excluded.driver_id, day = excluded.day, trips = excluded.trips, km = excluded.km, earnings = excluded.earnings, fuel_cost = excluded.fuel_cost;
 
 end $test$;
+
+-- What the invented test dealers need: open times, trial vehicles and one repayment plan that waits for staff.
+-- The times count from today, so the local database runs this at every start.
+-- It also adds Sok Dara, the one driver of the demonstration, with the EV and the plan of his example.
+-- It adds only days after the last one, so a time that a dealer closed stays closed. It does nothing without the test dealers.
+do $times$
+declare
+  today timestamp := date_trunc('day', now() at time zone 'Asia/Phnom_Penh');
+begin
+  if to_regclass('public.open_times') is null then return; end if;
+  -- 9:00, 11:00, 14:00 and 16:00 in Cambodia, from tomorrow, for 30 days. Closed on Sunday.
+  insert into public.open_times (id, dealer_id, starts_at)
+  select 'time_' || d.id || '_' || to_char(day, 'YYYYMMDD') || '_' || h, d.id, (day + make_interval(hours => h)) at time zone 'Asia/Phnom_Penh'
+  from public.dealers d, unnest(array[9, 11, 14, 16]) h, generate_series(today + interval '1 day', today + interval '30 days', interval '1 day') day
+  where d.id in ('dlr_test_a', 'dlr_test_b', 'dlr_test_c') and extract(isodow from day) < 7
+    and day > coalesce((select date_trunc('day', max(t.starts_at) at time zone 'Asia/Phnom_Penh') from public.open_times t where t.dealer_id = d.id and t.id like 'time\_dlr\_test\_%'), today)
+  on conflict do nothing;
+
+  insert into public.vehicle_listings (dealer_id, ev_id)
+  select v.dealer, v.ev from (values ('dlr_test_a', 'ev_test_2w_a'), ('dlr_test_a', 'ev_test_3w_a'), ('dlr_test_b', 'ev_test_4w_a')) v(dealer, ev)
+  where exists (select from public.dealers where id = v.dealer) and exists (select from public.evs where id = v.ev)
+  on conflict do nothing;
+  insert into public.vehicle_units (dealer_id, ev_id, serial)
+  select l.dealer_id, l.ev_id, u.serial from (values ('ev_test_2w_a', 'EV-001'), ('ev_test_3w_a', 'EV-002'), ('ev_test_4w_a', 'EV-003')) u(ev, serial)
+  join public.vehicle_listings l on l.ev_id = u.ev
+  where (l.dealer_id, l.ev_id) in (('dlr_test_a', 'ev_test_2w_a'), ('dlr_test_a', 'ev_test_3w_a'), ('dlr_test_b', 'ev_test_4w_a'))
+    and not exists (select from public.vehicle_units v where v.dealer_id = l.dealer_id and v.ev_id = l.ev_id)
+  on conflict do nothing;
+  -- The names from before 2 January 2027.
+  update public.vehicle_units set serial = case serial when 'TEST-TRIAL-2W' then 'EV-001' when 'TEST-TRIAL-3W' then 'EV-002' else 'EV-003' end
+  where serial in ('TEST-TRIAL-2W', 'TEST-TRIAL-3W', 'TEST-TRIAL-4W');
+
+  insert into public.products (id, name, types, terms, min_down_pct, fee_pct, min_earn_month, min_months_driving, share_pct, needs_approval, active, dealer_id, status, smallest, nothing_under)
+  select 'prd_test_dealer_a', 'Tuk-tuk easy', array['3W'], array[24, 36], 15, 12, 300, 6, 30, false, false, id, 'waiting', 3, 10
+  from public.dealers where id = 'dlr_test_a'
+  on conflict do nothing;
+
+  -- The demonstration example. Every number is an assumption of the team, and staff can change the plan on the admin page.
+  -- Sok Dara earns $22 a day on average, drives 100 km and pays $5.50 for fuel. 30% of his earnings is $171.60 a month.
+  -- The EV costs $2,200 and his tuk-tuk is worth $1,200, so he borrows $1,000. At 12% a year 6 months costs too much, 9 and 12 fit.
+  if not exists (select from public.dealers where id = 'dlr_test_a') then return; end if;
+  insert into public.drivers (id, name, type, old_vehicle, old_year, earn_day, debt_day, months_driving, stage)
+  values ('drv_test_dara', 'Sok Dara', '3W', 'TVS King', 2016, 22, 0, 30, 'new') on conflict do nothing;
+  insert into public.driver_days (id, driver_id, day, trips, km, earnings, fuel_cost)
+  select 'day_test_dara_' || lpad(n::text, 2, '0'), 'drv_test_dara', n, greatest(3, round(e / 1.9)), 100, e, 5.5
+  from unnest(array[30, 20, 10, 8, 23, 23, 22, 23, 23, 23, 23, 23, 23, 23, 23, 23, 22, 23, 23, 23, 23, 23, 23, 23, 23, 23]) with ordinality x(e, n)
+  on conflict do nothing;
+  insert into public.evs (id, type, model, price, range_km, kwh_100km, stock, dealer_id)
+  values ('ev_test_3w_go', '3W', 'E-tuk-tuk Go', 2200, 120, 9, 5, 'dlr_test_a') on conflict do nothing;
+  insert into public.vehicle_listings (dealer_id, ev_id) values ('dlr_test_a', 'ev_test_3w_go') on conflict do nothing;
+  insert into public.vehicle_units (dealer_id, ev_id, serial)
+  select 'dlr_test_a', 'ev_test_3w_go', serial from unnest(array['EV-004', 'EV-005']) serial
+  where not exists (select from public.vehicle_units where dealer_id = 'dlr_test_a' and ev_id = 'ev_test_3w_go');
+  insert into public.products (id, code, name, types, terms, min_down_pct, fee_pct, min_earn_month, min_months_driving, share_pct, needs_approval, active, min_balance, max_balance, grace_days)
+  values ('prd_test_demo12', 'TUKTUK-12', 'Tuk-tuk 12%', array['3W'], array[6, 9, 12], 0, 12, 300, 6, 30, false, true, 300, 1500, 3) on conflict do nothing;
+  -- The older test plans are for larger amounts. Only while nobody has changed them.
+  update public.products set min_balance = 1500 where id in ('prd_test_standard', 'prd_test_down10', 'prd_test_down0') and version = 1 and min_balance = 0;
+  -- The pages look finished, so the names have no "Test" since 2 January 2027. The id still shows a test row: dlr_test_, ev_test_, prd_test_.
+  update public.dealers set name = replace(name, 'Test Dealer', 'EV Dealer') where id like 'dlr\_test\_%' and name like 'Test Dealer %';
+  update public.evs set model = replace(model, 'Test E-', 'E-') where id like 'ev\_test\_%' and model like 'Test E-%';
+  update public.vehicle_types set ev_model = replace(ev_model, 'Test E-', 'E-') where ev_model like 'Test E-%';
+  update public.products set name = replace(replace(name, 'Test tuk-tuk', 'Tuk-tuk'), 'Test ', '') where id like 'prd\_test\_%' and name like 'Test %';
+end $times$;
