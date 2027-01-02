@@ -40,7 +40,7 @@ Run from the main folder. Use pnpm, never npm or yarn.
 6. **Phone first** for driver pages: check them at 375 px wide.
 7. **Secrets** go only in `.env` or the host's settings. Never in code, `.env.example`, a commit or a chat. The Supabase secret key must never reach `apps/web`.
 8. **The name "Grab EV360" is allowed, as our concept for Grab × DICHI Techpreneur 2.0.** Never copy Grab's logo or lettering: use our own mark. Every page keeps the line saying it is not an official Grab product, and nothing may claim Grab built, approved or runs it.
-9. **Stay in the MVP.** Not now: GrabCoins, charging, used EV market, service bookings, care plans, loan tracking, support chat with people. Allowed when the core journey is stable: trial booking and the EV Assistant (Trello, Sprint 2). They exist in the tag `showcase-v1`; do not bring them back unless a task says so.
+9. **Stay in the MVP.** Not now: GrabCoins, charging sessions and payment, used EV market, service bookings, care plans, loan tracking, support chat with people. Allowed when the core journey is stable: trial booking and the EV Assistant (Trello, Sprint 2), and the charging map (asked by the tech lead, 31 Dec). They exist in the tag `showcase-v1`; do not bring them back unless a task says so.
 
 ## Working with other people's agents
 

@@ -9,7 +9,7 @@
 // Try it with real questions: pnpm assistant:try
 // The service receives the question and our general texts. It never receives the driver's name or numbers.
 
-const WAIT = 12_000;
+const WAIT = 8000; // answers took 1 to 5.5 seconds in our test; after this our own text is better than more waiting
 // Calls to the model, up to 2 for a question. Each running copy of the API counts for itself.
 export const perMinute = () => Number(process.env.ASSISTANT_PER_MINUTE) || 60;
 let calls: number[] = [];

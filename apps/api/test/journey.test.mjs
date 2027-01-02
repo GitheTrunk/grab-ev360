@@ -1001,6 +1001,10 @@ test('EV Assistant: the AI model reads the wish, our rules find the plans', asyn
     wish = '```json\n{"find": true, "max_month": 125, "max_day": null, "max_start": null, "km_day": null, "sort": "monthly"}\n```';
     const r = await ask();
     assert.ok(r.ai && r.plans.length && r.plans.every((p) => p.monthly <= 125));
+    // When our own words match clearly, the model is not asked: our text is complete and comes at once.
+    let asked = sent.length;
+    for (const q of ['How long does it take to swap the battery?', 'Can I charge at home at night?', 'តើខ្ញុំអាចសាកថ្មនៅផ្ទះពេលយប់បានទេ?', 'How much did I earn last week?']) assert.equal((await svc.ask('drv_test_3', { question: q, lang: 'en' })).ai, false, q);
+    assert.equal(sent.length, asked);
     const { driver, cap } = await svc.driverView('drv_test_3');
     assert.ok(sent.every((b) => !b.includes(driver.name) && !b.includes('drv_test_3') && !b.includes(String(cap)) && !b.includes(String(r.plans[0].monthly))), 'the model never sees the driver or the plans');
     // Over the limit of the key, our own texts answer.
@@ -1055,4 +1059,16 @@ test('EV Assistant: the AI model gets the driver\'s numbers only when the host a
     globalThis.fetch = real;
     for (const k of ['ASSISTANT_URL', 'ASSISTANT_MODEL', 'ASSISTANT_KEY', 'ASSISTANT_DRIVER_DATA']) delete process.env[k];
   }
+});
+
+test('Charging map: every station is in Cambodia, listed once, with its source', () => {
+  const x = JSON.parse(readFileSync(new URL('../../web/public/stations.json', import.meta.url), 'utf8'));
+  assert.ok(x.url.startsWith('https://') && x.date && x.license && x.changes);
+  assert.equal(new Set(x.stations.map((s) => `${s[2]},${s[3]}`)).size, x.stations.length);
+  for (const [name, , lat, lng, plugs, hours] of x.stations) {
+    assert.ok(name && hours && lat > 9.9 && lat < 14.7 && lng > 102.3 && lng < 107.7, name);
+    assert.ok(plugs.every((p) => ['GB/T', 'CCS1', 'CCS2'].includes(p)), name);
+  }
+  // The guide says how many there are.
+  assert.ok(readFileSync(new URL('../../../knowledge/chargeplace.md', import.meta.url), 'utf8').includes(`${x.stations.length} stations`));
 });

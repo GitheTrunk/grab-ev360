@@ -27,6 +27,7 @@ A1 and A2 hold up the most other work, so give them an owner first. If time runs
 | Trello, Sprint 2, 30 Dec | Free 7-day trial (book, confirm, code, finish), EV Assistant in Khmer and English from our own data |
 | Trello, Sprint 2, 30 Dec | Help Center with 9 EV guides, common questions and the EV Assistant inside. Sources in `knowledge/`, 20 test questions |
 | Trello, Sprint 2, 31 Dec | EV Assistant finds real plans for a wish and answers from the driver's own working days. Optional AI model |
+| Tech lead, 31 Dec | Charging map in the Help Center: public stations near the driver, from the official list. The location stays on the phone |
 | Trello, Sprint 1 | Repayment products set by staff, EV choice with stock, saved comparisons, dealer confirms and completes the handover |
 
 ## A. Backend: `apps/api`

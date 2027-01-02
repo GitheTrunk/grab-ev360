@@ -45,10 +45,10 @@ export function AskBox({ onAsk, busy }: { onAsk: (q: string) => void; busy?: boo
 }
 
 /** The chat inside the Help Center. Answers come from the API, from our own data. The Help Center holds the lines until it closes. */
-export function Assistant({ lines, setLines, first, onFirst, onGuide, onPlan, onLost }: {
+export function Assistant({ lines, setLines, first, onFirst, onGuide, onMap, onPlan, onLost }: {
   lines: Line[]; setLines: (change: (x: Line[]) => Line[]) => void;
   /** A question typed on the Help Center's first page. */
-  first: string | null; onFirst: () => void; onGuide: (id: string) => void; onPlan: (evId: string, productId: string) => void; onLost: () => void;
+  first: string | null; onFirst: () => void; onGuide: (id: string) => void; onMap: () => void; onPlan: (evId: string, productId: string) => void; onLost: () => void;
 }) {
   const t = useT();
   const { lang } = useLang();
@@ -89,6 +89,7 @@ export function Assistant({ lines, setLines, first, onFirst, onGuide, onPlan, on
           <div key={i} className={cx('w-fit max-w-[88%] rounded-2xl p-3 break-words', x.me ? 'ml-auto rounded-tr-md bg-brand-dark text-white' : 'rounded-tl-md bg-paper')}>
             <p>{x.text}</p>
             {!!x.from?.plans.length && <ul className="space-y-2 pt-3">{x.from.plans.map((p) => <PlanCard key={p.ev_id} p={p} onPick={() => onPlan(p.ev_id, p.product_id)} />)}</ul>}
+            {x.from?.topic === 'chargeplace' && <button onClick={onMap} className="mt-3 min-h-11 w-full rounded-xl bg-brand-dark px-4 font-semibold text-white">{t('Open the charging map')}</button>}
             {x.from?.known && <Sources app={x.from.app} mine={x.from.mine} list={x.from.sources} ai={x.from.ai} />}
             {x.from?.guide && <button onClick={() => onGuide(x.from!.guide!)} className="mt-1 min-h-11 text-sm font-semibold text-brand-dark underline">{t('Read the full guide')}</button>}
           </div>

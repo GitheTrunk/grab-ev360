@@ -259,11 +259,14 @@ const UNKNOWN: Record<Lang, string> = {
   km: 'ខ្ញុំមិនមានចម្លើយសម្រាប់សំណួរនេះក្នុងទិន្នន័យរបស់យើងទេ ដូច្នេះខ្ញុំនឹងមិនទាយទេ។ សូមសាកសួរសំណួរខាងក្រោម ឬសួរអ្នកលក់។',
 };
 
+const SURE = 8; // letters matched
 const clean = (s: string) => s.normalize('NFC').toLowerCase().replace(/[\u200b-\u200d]/g, '').replace(/[’‘]/g, "'").replace(/[០-៩]/g, (d) => String(d.charCodeAt(0) - 0x17e0)).replace(/\s+/g, ' ');
 
-/** The topic whose words appear in the question. A longer match says more, so it counts for more. */
-export function find(question: string): (typeof TOPICS)[number] | null {
-  const q = clean(question);
+/** The topic whose words appear in the question. A longer match says more, so it counts for more.
+ * `sure`: enough words matched, and clearly more than for any other topic. Then our own text is the best answer. */
+export function match(question: string): { topic: (typeof TOPICS)[number] | null; sure: boolean } {
+  // Starting an engine is written with the word for burning, and is no fire.
+  const q = clean(question).replace(/បញ្ឆេះ(មិនឆេះ)?/g, '');
   const score = (t: (typeof TOPICS)[number]) => {
     const en = t.words.en.filter((w) => new RegExp(`(^|[^a-z0-9])${w.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}`).test(q));
     // Khmer has no spaces between words, so any place counts.
@@ -272,9 +275,10 @@ export function find(question: string): (typeof TOPICS)[number] | null {
     // Danger to people comes before any other subject in the same question.
     return hits.reduce((n, w) => n + w.length, 0) + (t.guide?.urgent && hits.length ? 500 : 0) + (clean(t.q.en) === q || clean(t.q.km) === q ? 1000 : 0);
   };
-  const best = TOPICS.map((t) => ({ t, n: score(t) })).sort((a, b) => b.n - a.n)[0]!;
-  return best.n > 1 ? best.t : null;
+  const [best, next] = TOPICS.map((t) => ({ t, n: score(t) })).sort((a, b) => b.n - a.n);
+  return { topic: best!.n > 1 ? best!.t : null, sure: best!.n >= SURE && best!.n >= next!.n * 1.5 };
 }
+export const find = (question: string) => match(question).topic;
 
 /** Where an answer comes from: the sources of the guides used, and `app` when it uses EV360's own rules and numbers. */
 const from = (used: (typeof TOPICS)[number][]) => {
@@ -291,7 +295,7 @@ export const FIND: Record<Lang, string>[] = [
 ];
 
 export async function answer(question: string, lang: Lang, facts: Facts) {
-  const topic = find(question);
+  const { topic, sure } = match(question);
   const suggest = (id?: string) => [...(NEXT[id ?? ''] ?? []), ...FIRST].filter((x, i, all) => x !== id && all.indexOf(x) === i).slice(0, 3).map((x) => TOPICS.find((t) => t.id === x)!.q[lang]);
   const none = { app: false, mine: false, sources: [] as Source[], guide: null as string | null, plans: [] as Found[] };
   // A question from our own list or about danger gets our own text, never an AI model's.
@@ -305,15 +309,18 @@ export async function answer(question: string, lang: Lang, facts: Facts) {
   const wish = own || !facts.choosing ? null : readWish(clean(question));
   if (wish) return show(wish, false);
 
-  if (!own) {
+  // When we are sure, our own text is complete and comes at once. Only a wish for another plan can hide in such a
+  // question, as in "I cannot afford that every month".
+  const mayWish = !!facts.choosing && (!sure || topic?.id === 'plan' || topic?.id === 'down');
+  if (!own && (!sure || mayWish)) {
     // With this setting the model may also read this driver's numbers, looked up for this one question. Never the name,
     // the id or a dealer. Off unless the host says so: real drivers must agree to it first.
     const theirs = process.env.ASSISTANT_DRIVER_DATA === 'true';
     const open = TOPICS.filter((t) => theirs || !t.personal);
     const [said, wanted] = await Promise.all([
       // Without the driver's numbers it cannot answer about them.
-      topic?.personal && !theirs ? null : phrase(question, lang, open.map((t) => [t.q[lang], t.a(facts)[lang], ...(t.guide?.[lang].points ?? []), t.detail?.(facts) ?? ''].join('\n'))),
-      facts.choosing ? readWishWithAi(question, clean(question)) : null,
+      sure || (topic?.personal && !theirs) ? null : phrase(question, lang, open.map((t) => [t.q[lang], t.a(facts)[lang], ...(t.guide?.[lang].points ?? []), t.detail?.(facts) ?? ''].join('\n'))),
+      mayWish ? readWishWithAi(question, clean(question)) : null,
     ]);
     if (wanted) return show(wanted, true);
     if (said) {
