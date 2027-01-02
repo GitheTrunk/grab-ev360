@@ -241,7 +241,7 @@ export class Ev360Service {
     if (!price) throw new Error('No energy prices: add the row "current" to energy_prices');
     // The driver's own records when there are any, otherwise the typical cost for the vehicle type.
     const avg = (key: 'trips' | 'km' | 'fuel_cost') => days.reduce((sum, x) => sum + Number(x[key]), 0) / days.length;
-    const usage = days.length ? { days: days.length, trips_day: Math.round(avg('trips')), km_day: Math.round(avg('km')) } : null;
+    const usage = days.length ? { days: days.length, trips_day: Math.round(avg('trips')), km_day: Math.round(avg('km')), km_days: [...days].sort((a, b) => a.day - b.day).map((x) => Number(x.km)) } : null;
     const kmMonth = usage ? Math.round(avg('km') * WORK_DAYS_PER_MONTH) : null;
     const petrol = usage ? avg('fuel_cost') * WORK_DAYS_PER_MONTH : Number(own.fuel_month);
     const fuel = Math.round(petrol + Number(own.maint_fuel));

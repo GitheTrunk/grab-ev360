@@ -214,7 +214,8 @@ export interface EvChoice {
 }
 export interface DriverView {
   driver: Driver;
-  usage: { days: number; trips_day: number; km_day: number } | null;
+  /** km_days: the kilometres of each working day, the latest first. */
+  usage: { days: number; trips_day: number; km_day: number; km_days: number[] } | null;
   evs: EvChoice[];
   ev: EvChoice | null;
   share_pct: number;
@@ -239,9 +240,21 @@ export interface AssistantInput {
   lang: 'en' | 'km';
   history?: AssistantTurn[];
 }
-/** No text: there is no AI, it did not answer, or its answer had an amount that is not in the records. */
+/** What the driver wants to see, read from the question. The website looks for it in the plans the driver already has. */
+export interface PlanWish {
+  max_month: number | null;
+  max_day: number | null;
+  max_start: number | null;
+  km_day: number | null;
+  type: VType | null;
+  sort: 'monthly' | 'suit';
+}
+/** No text and no wish: there is no AI, it did not answer, or its answer had a number that is not in our texts or the records. */
 export interface AssistantAnswer {
   text: string | null;
+  /** The ids of the guides the answer uses, so the page can show their sources. */
+  guides: string[];
+  wish: PlanWish | null;
 }
 export interface DealerRequest extends Terms {
   id: string;

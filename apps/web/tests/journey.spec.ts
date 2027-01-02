@@ -245,12 +245,17 @@ test('Khmer: every page of the driver fits a phone and has no English sentence',
   await page.reload();
   await at(page, 'home');
   await expect(page.locator('html')).toHaveAttribute('lang', 'km');
-  for (const name of ['home', 'assistant', 'vehicle', 'details', 'ev', 'types', 'nofit', 'plan', 'table', 'chosen', 'visit', 'trial', 'help', 'invite', 'me']) {
+  for (const name of ['home', 'assistant', 'vehicle', 'details', 'ev', 'types', 'nofit', 'plan', 'table', 'chosen', 'visit', 'trial', 'help', 'map', 'invite', 'me']) {
     await page.goto('/driver?page=' + name);
     await at(page, name);
     await page.waitForLoadState('networkidle');
     await fitsScreen(page);
-    const text = (await page.locator('main').innerText()).replace(/(E-(moto|tuk-tuk|car)|EV Dealer|Test)[\w -]*/g, '');
+    const text = (await page.locator('main').evaluate((main) => {
+      // A station keeps its own name, and a source its title.
+      const copy = main.cloneNode(true) as HTMLElement;
+      copy.querySelectorAll('[data-slot=station], a[target=_blank]').forEach((x) => x.remove());
+      return copy.textContent ?? '';
+    })).replace(/(E-(moto|tuk-tuk|car)|EV Dealer|Test)[\w -]*/g, '');
     expect(text.match(/\b[A-Za-z]+ [a-z]+ [a-z]+/g), name).toBeNull();
   }
   await page.goto('/dealer');
@@ -294,7 +299,7 @@ test('the driver menu: home with its services, trade-in, help, and the account p
   }
   // Every service on the home page opens its page.
   await tabs.getByRole('button', { name: 'Home', exact: true }).click();
-  for (const [tile, name] of [['Free trial', 'trial'], ['Invite a driver', 'invite'], ['Ask the assistant', 'assistant'], ['Trade-in', 'vehicle']]) {
+  for (const [tile, name] of [['Free trial', 'trial'], ['Invite a driver', 'invite'], ['Charging map', 'map'], ['Trade-in', 'vehicle']]) {
     await page.locator('main').getByRole('button', { name: tile, exact: true }).click();
     await at(page, name!);
     if (name !== 'vehicle') await page.goBack();
@@ -366,22 +371,59 @@ test('the EV Assistant answers from the records, keeps the chat, protects a PIN,
 
   // With an AI on the server: its words, and the prepared answer when it is silent. Danger never waits for it.
   let words: string | null = 'Yes. Charge it at night.';
-  await page.route('**/driver/assistant', (route) => route.fulfill({ json: route.request().method() === 'GET' ? { ai: true } : { text: words } }));
+  await page.route('**/driver/assistant', (route) => route.fulfill({ json: route.request().method() === 'GET' ? { ai: true } : { text: words, guides: words ? ['chargesafe'] : [], wish: null } }));
   await page.reload();
   await expect(page.getByText(/^An AI writes some answers/)).toBeVisible();
   await ask('I work until 9 in the evening, is that ok?');
   await expect(chat.getByText('Yes. Charge it at night.')).toBeVisible();
+  await expect(chat.getByText('Where this comes from')).toBeVisible();
+  await expect(chat.getByText('AI helped with this answer. It can make mistakes.')).toBeVisible();
   words = null;
-  await ask('how much does charging cost');
+  await ask('tell me about charging please');
   await expect(chat.getByText(/a working day\. Petrol costs you/)).toBeVisible();
-  expect(asked.map((x) => x.question)).toEqual(['I work until 9 in the evening, is that ok?', 'how much does charging cost']);
+  expect(asked.map((x) => x.question)).toEqual(['I work until 9 in the evening, is that ok?', 'tell me about charging please']);
   asked = [];
   await ask('there is smoke from the battery');
   await expect(chat.getByText(/call 118/)).toBeVisible();
   expect(asked).toEqual([]);
-  await ask('which ev is best');
-  await chat.getByRole('button', { name: 'Other vehicle types' }).click();
-  await at(page, 'types');
+  await ask('how much does charging cost'); // a clear question: our own text, at once
+  await expect(chat.getByText(/a working day\. Petrol costs you/)).toHaveCount(2);
+  // A wish finds real plans, and a tap opens the plan page with that plan.
+  await ask('which ev is best for me?');
+  const plan = chat.locator('[data-slot=found-plan]').first();
+  await expect(plan).toBeVisible();
+  await fitsScreen(page);
+  expect(asked).toEqual([]);
+  await plan.getByRole('button', { name: 'See this plan' }).click();
+  await at(page, 'plan');
+});
+
+test('the charging map lists the nearest stations, and the guides show their sources', async ({ page, context }) => {
+  await page.setViewportSize(phone);
+  let streets = false;
+  await page.route('https://tile.openstreetmap.org/**', (route) => streets ? route.fulfill({ path: 'public/guides/chargeplace.webp' }) : route.abort());
+  await context.grantPermissions(['geolocation']);
+  await context.setGeolocation({ latitude: 13.3618, longitude: 103.8606 }); // Siem Reap
+  await openApp(page, 'drv_test_9');
+  const sent: string[] = [];
+  page.on('request', (r) => sent.push(r.url() + (r.postData() ?? '')));
+  await page.goto('/driver?page=map');
+  await expect(page.locator('[data-slot=station]')).toHaveCount(8);
+  await expect(page.getByText(/^The street map did not load/)).toBeVisible(); // never only a grey map
+  streets = true;
+  await press(page, 'Use my location');
+  await expect(page.getByText('Nearest to you')).toBeVisible();
+  await expect(page.getByText(/^The street map did not load/)).toHaveCount(0);
+  await expect(page.locator('[data-slot=station]').first()).toContainText(/about \d/);
+  await fitsScreen(page);
+  // The location never leaves the phone, except to get the map pictures.
+  expect(sent.filter((x) => /13\.36|103\.86/.test(x))).toEqual([]);
+  await page.goto('/driver?page=help');
+  await page.getByRole('button', { name: 'Where can I charge?' }).click();
+  await expect(page.getByRole('link', { name: /Khmer Times/ })).toBeVisible();
+  await fitsScreen(page);
+  await press(page, 'Open the charging map');
+  await at(page, 'map');
 });
 
 test('a free trial, an invite code, and taking the request back', async ({ page }) => {

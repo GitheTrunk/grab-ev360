@@ -29,6 +29,8 @@
     "test:system": "node --experimental-strip-types --test scripts/system.test.mjs",
     "test:supabase": "node --experimental-strip-types --test apps/api/test/supabase-stack.mjs",
     "seed:sql": "pnpm --filter ev360-api run seed:sql",
+    "knowledge": "pnpm --filter @ev360/shared run knowledge",
+    "assistant:try": "pnpm --filter @ev360/shared build && pnpm --filter ev360-api run assistant:try",
     "db:start": "supabase start",
     "db:verify": "node scripts/verify-hosted.mjs",
     "db:backup": "node scripts/backup.mjs",

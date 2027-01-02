@@ -3,3 +3,4 @@
 **/test-results/
 **/.turbo/
 **/node_modules/
+packages/shared/src/guides.ts

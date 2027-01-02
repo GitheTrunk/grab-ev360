@@ -33,7 +33,7 @@ To play it again, open the [team page](http://localhost:5173/tools) and press **
 | Driver | [Sign in](http://localhost:5173/app) with the code `dara` (or `1` to `32`) and the generated `DRIVER_PASSWORD` in `.local/.env`. The [team page](http://localhost:5173/tools) opens any test driver without a password |
 | Dealer | Code `dlr_test_a` and the generated `DEALER_PASSWORD` in `.local/.env`. Other codes are `dlr_test_b` and `dlr_test_c` |
 | [Admin](http://localhost:5173/admin) | The generated `ADMIN_PASSWORD` in `.local/.env` |
-| EV Assistant | The **Assistant** tab. It answers from its own list. To let it answer free questions too, add `ANTHROPIC_API_KEY=` with a key from the [Claude Console](https://platform.claude.com) to `.local/.env` and start EV360 again. The key is never in the web app or in GitHub |
+| EV Assistant | The **Assistant** tab. It answers from its own list. It also finds plans, such as "at most $90 a month", and shows sourced guides. To let it answer free questions too, add the free Gemini settings of [development](docs/development.md) to `.local/.env` and start EV360 again. Try it with `pnpm assistant:try`. The key is never in the web app or in GitHub |
 | Every test payment | The PIN `246810`, or KHQR. Three wrong PINs stop that driver for 15 minutes |
 
 The first local start generates separate random passwords on this computer. Keep the ignored `.local/.env` file private. The sample drivers and the simulated payment PIN are for development only. No real payment is collected. Local records persist in `.local/ev360`. Stop the API before starting another process on that directory. See [development](docs/development.md) for Windows, mobile and test instructions.

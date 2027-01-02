@@ -16,13 +16,14 @@ import { bestEv, ChosenPage, EvPage, FindingPage, NoFitPage, PlanPage, TablePage
 import { DailyPage, EarlyPage, HistoryPage, InfoPage, LoanPage, MonthPage, ReceivedPage, RepairPage, SchedulePage, SettlePage, TimePage } from './LoanPages';
 import { ChatProvider } from '@/features/assistant/Chat';
 import { AssistantPage } from './AssistantPage';
+import { MapPage } from './MapPage';
 import { HomePage } from './HomePage';
 import { MePage } from './MePage';
 import { HelpPage, InvitePage, TrialPage } from './MorePages';
 import { AgreementPage, BookedPage, DeclinedPage, OfferPage, PaidPage, PayPage, PickupPage, ProblemPage, SentPage } from './OfferPages';
 
 type Pages = Record<string, ComponentType<DriverPageProps>>;
-const ALWAYS: Pages = { home: HomePage, assistant: AssistantPage, help: HelpPage, invite: InvitePage, me: MePage };
+const ALWAYS: Pages = { home: HomePage, assistant: AssistantPage, help: HelpPage, map: MapPage, invite: InvitePage, me: MePage };
 /**
  * The pages open in this state. The first one is the step where the driver is now.
  * The API decides the state; the address only says which open page to show.

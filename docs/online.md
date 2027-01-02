@@ -37,7 +37,7 @@ A dealer without an active manager account cannot get trade-ins. Later the admin
 
 1. The code must be on the GitHub branch `main` first.
 2. On [Render](https://dashboard.render.com) choose **New**, **Blueprint**, and this repository.
-3. Render asks for `SUPABASE_SERVICE_ROLE_KEY`. Copy the **secret key** from [API Keys](https://supabase.com/dashboard/project/yibkxqrokasdyrypxjkk/settings/api-keys). Paste it only there. `ANTHROPIC_API_KEY` is for the AI of the EV Assistant. Leave it empty if you have no key: the assistant then answers from its own list.
+3. Render asks for `SUPABASE_SERVICE_ROLE_KEY`. Copy the **secret key** from [API Keys](https://supabase.com/dashboard/project/yibkxqrokasdyrypxjkk/settings/api-keys). Paste it only there. `ASSISTANT_KEY` is a free Gemini key for the EV Assistant. Leave it empty if you have no key: the assistant then answers from its own texts.
 4. Open the address of the service with `/v1/health` at the end. It must say `"ok":true,"demo":false,"version":13`.
 
 On the free plan the API sleeps when nobody uses it. The first page then waits up to a minute. Open it once before you show it.

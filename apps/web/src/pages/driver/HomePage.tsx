@@ -49,7 +49,8 @@ export function HomePage({ v, go, error }: DriverPageProps) {
     // After the driver accepts an EV there is nothing left to try.
     ...(done ? [[t('Repair'), 'check', () => go('repair')] as [string, string, () => void]] : ['new', 'requested'].includes(driver.stage) ? [[t('Free trial'), 'trial', () => go('trial')] as [string, string, () => void]] : []),
     [t('Invite a driver'), 'gift', () => go('invite')],
-    [t('Ask the assistant'), 'ai', () => go('assistant')],
+    // The assistant has its own place in the menu below.
+    [t('Charging map'), 'plug', () => go('map')],
   ];
   return (
     <div className="mx-auto flex min-h-dvh w-full max-w-[430px] flex-col bg-surface">

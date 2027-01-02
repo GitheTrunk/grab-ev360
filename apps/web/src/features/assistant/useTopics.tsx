@@ -1,9 +1,10 @@
 // The prepared answers of the EV Assistant. Every number comes from the API, so an answer cannot be invented.
 import type { ReactNode } from 'react';
+import { ANSWERS, GUIDES } from '@ev360/shared/assistant';
 import { loanStatus, REFERRAL_COINS, TRIAL_DAYS, WORK_DAYS_PER_MONTH } from '@ev360/shared';
 import { dateTime, day, money, type DriverView } from '@/api';
 import { useDemoMode } from '@/app/providers/AuthMode';
-import { useT } from '@/app/providers/Language';
+import { useLang, useT } from '@/app/providers/Language';
 import { PhoneRow } from '@/components/common/PhoneRow';
 import { Card } from '@/components/ui/card';
 import { SavingsChart } from '@/components/ui/savings-chart';
@@ -11,9 +12,11 @@ import { Separator } from '@/components/ui/separator';
 import { SummaryList, SummaryRow } from '@/components/ui/summary-row';
 import { HelpArticle } from '@/features/help/HelpCenter';
 import { TOPICS } from '@/features/help/topics';
+import { Sources } from '@/features/help/Sources';
 import { OtherEvCard } from '@/features/marketplace/EvMatch';
 import { HiddenTerms, payable } from '@/features/plans/PlanPicker';
 import { BringList } from '@/features/visits/VisitPicker';
+import { guideTopic } from './match';
 
 export interface AssistantTopic {
   id: string;
@@ -23,12 +26,15 @@ export interface AssistantTopic {
   /** The page of the app with more, and the text of its button. */
   page?: string;
   open?: string;
+  /** Found by typing only. The driver does not get it as a question to tap. */
+  quiet?: boolean;
 }
 
 const EV_TYPE = { '2W': 'electric motorbike', '3W': 'electric tuk-tuk', '4W': 'electric car' } as const;
 
 export function useTopics(v: DriverView, go: (page: string, picks?: { ev?: string }) => void): AssistantTopic[] {
   const t = useT();
+  const { lang } = useLang();
   // With real accounts the driver pays the dealer, so paying early or each day is not in the app.
   const demo = useDemoMode();
   const { driver, flow, my_ev: mine } = v;
@@ -99,6 +105,12 @@ export function useTopics(v: DriverView, go: (page: string, picks?: { ev?: strin
     const worth = (plans[0] ?? ev.plan)?.tradein_value;
     if (driver.trade_in && worth) list.push({ id: 'value', ask: t('What is my old vehicle worth?'), page: 'vehicle', open: t('Trade-in'), say: t('About {value} for your {old}. It is an estimate. The dealer checks your vehicle and confirms the value.', { value: money(worth), old: driver.old_vehicle }) });
   }
+  const days = v.usage?.km_days ?? [];
+  const range = ev && days.length ? { ok: days.filter((km) => km <= ev.range_km).length, top: Math.max(...days) } : null;
+  if (ev && range) list.push({
+    id: 'enough', ask: t('Is the range enough for my days?'), ...(start && { page: 'trial', open: t('Free trial') }),
+    say: t('One full charge of the {ev} goes {range} km. That is enough on {ok} of your last {of} working days. Your longest day was {top} km. Real range can be lower, so try the EV first.', { ev: ev.model, range: ev.range_km, ok: range.ok, of: days.length, top: Math.round(range.top) }),
+  });
   if (ev) list.push({
     id: 'charge', ask: t('How much does charging cost?'),
     say: t('About {month} a month for the {ev}, or {day} a working day. Petrol costs you about {petrol} a month now.', { month: money(ev.energy.electricity_month, true), ev: ev.model, day: money(ev.energy.electricity_month / WORK_DAYS_PER_MONTH, true), petrol: money(ev.energy.petrol_month, true) }),
@@ -119,15 +131,20 @@ export function useTopics(v: DriverView, go: (page: string, picks?: { ev?: strin
     if (list.some((x) => x.id === topic.id)) continue;
     list.push({ id: topic.id, ask: t(topic.title), say: topic.id === 'safe' ? t('Stop now. Get everyone out, move away and call 118.') : t(topic.detail), card: <Card><HelpArticle topic={topic} /></Card> });
   }
+  for (const g of GUIDES) list.push({
+    id: guideTopic(g.id), ask: g[lang].title, say: g[lang].short, card: <Sources list={g.sources} checked={g.checked} />, quiet: true,
+    ...(g.id === 'chargeplace' ? { page: 'map', open: t('Open the charging map') } : {}),
+  });
+  for (const x of ANSWERS) list.push({ id: guideTopic(x.id), ask: x.q[lang], say: x.a[lang], quiet: true });
   list.push({ id: 'person', ask: t('Talk to someone'), page: 'help', open: t('Help'), say: place?.phone ? t('Call {dealer}.', { dealer: place.name }) : t('When you send a trade-in, the phone number of your dealer is here. The Help page has the guides.'), card: place?.phone && <PhoneRow name={place.name} phone={place.phone} /> });
   return list;
 }
 
 /** The questions to show first at each step. */
 export const FIRST: Record<DriverView['driver']['stage'], string[]> = {
-  new: ['save', 'ev', 'pay', 'charge'],
+  new: ['save', 'ev', 'enough', 'guide-chargeplace'],
   requested: ['visit', 'bring', 'pay', 'save'],
   accepted: ['visit', 'pay', 'save', 'swap'],
   handover: ['visit', 'pay', 'swap', 'safe'],
-  completed: ['next', 'owe', 'time', 'early'],
+  completed: ['next', 'owe', 'time', 'guide-chargeplace'],
 };

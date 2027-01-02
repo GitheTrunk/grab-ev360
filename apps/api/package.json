@@ -9,7 +9,8 @@
     "dev": "pnpm run build && node dist/main.js",
     "dev:phone": "pnpm run dev",
     "test": "pnpm run build && node --test test/*.test.mjs",
-    "seed:sql": "tsc -p tsconfig.json && node scripts/test-data-sql.mjs"
+    "seed:sql": "tsc -p tsconfig.json && node scripts/test-data-sql.mjs",
+    "assistant:try": "tsc -p tsconfig.json && node --experimental-strip-types scripts/assistant-try.mjs"
   },
   "dependencies": {
     "@ev360/contracts": "workspace:*",

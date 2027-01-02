@@ -62,8 +62,8 @@ The old web path `/staff` redirects to `/admin`. There is no legacy API or login
 | `POST /dealer/requests/:requestId/inspection` | `{ notes, value }` | InventoryView with inspection and valuation for that request and dealer |
 | `POST /dealer/requests/:requestId/inspection/evidence` | Multipart `photo`, one JPEG or PNG, at most 2 MiB and 16 megapixels | Hosted only, 201 with `{ stored }` |
 | `GET /dealer/requests/:requestId/inspection/evidence` | | Hosted only, `{ url, expiresIn }` with a 60-second signed URL |
-| `GET /driver/assistant` | | `{ ai }`. True when the server has a key for the AI |
-| `POST /driver/assistant` | `{ question, lang, history? }`, up to 500 characters, `en` or `km`, and the last 6 turns as `{ from, text }` | `{ text }`. Null without a key, when the AI fails, or when its answer has an amount that is not in the records. The app then shows its prepared answer. 8 questions a minute and 60 a day for each driver |
+| `GET /driver/assistant` | | `{ ai }`. True when the server has the `ASSISTANT_` settings |
+| `POST /driver/assistant` | `{ question, lang, history? }`, up to 500 characters, `en` or `km`, and the last 6 turns as `{ from, text }` | `{ text, guides, wish }`. `guides`: the ids of the guides it used. `wish`: what the driver wants to see, such as `max_month`; the website looks for it in `evs[].plans`. All empty without an AI, when it fails or is unsure, or when its answer has a number that is not in our texts or the records. The app then shows its prepared answer. 8 questions a minute and 60 a day for each driver |
 | `GET /driver/trials` | | TrialView including units, bookings and referrals |
 | `POST /driver/trials` | `{ unitId, start, end }`, unit ID as a decimal string, future slot up to 7 days | TrialView |
 | `POST /driver/referrals` | `{ code }`, 16 hex characters | TrialView |

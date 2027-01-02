@@ -10,11 +10,13 @@ import { alert } from '@/components/ui/alert';
 import { Button } from '@/components/ui/button';
 import { Card, CardTitle } from '@/components/ui/card';
 import { LoadState } from '@/components/ui/LoadState';
-import { Sparkles } from '@/assets/icons';
+import { MapPin, Sparkles } from '@/assets/icons';
 import { LinkList, LinkRow } from '@/components/common/LinkList';
 import { DoneScreen } from '@/components/common/DoneScreen';
 import { HelpArticle, HelpCenter } from '@/features/help/HelpCenter';
 import { AnswerView, Questions, useAnswers } from '@/features/help/Questions';
+import { guideOf } from '@ev360/shared/assistant';
+import { GuideArticle, GuideList } from '@/features/help/Guides';
 import { TOPICS } from '@/features/help/topics';
 import { InviteCard } from '@/features/referrals/InviteCard';
 import { TrialCard } from '@/features/trials/TrialCard';
@@ -29,11 +31,12 @@ export function HelpPage({ back, go, v }: DriverPageProps) {
   const answers = useAnswers(v);
   const topic = TOPICS.find((x) => x.id === open);
   const answer = answers.find((x) => 'ask-' + x.id === open);
+  const guide = open?.startsWith('guide-') ? guideOf(open.slice(6)) : null;
   const show = (id: string) => { setOpen(id); window.scrollTo(0, 0); };
   const phone = v.flow.request?.place?.phone;
   return (
-    <DriverPage title={t('Help')} back={topic || answer ? () => setOpen(null) : back} error={null}>
-      {topic ? <HelpArticle topic={topic} /> : answer ? <AnswerView answer={answer} onGo={(page) => go(page)} /> : <><LinkList><LinkRow icon={Sparkles} title={t('Ask the EV Assistant')} detail={t('In English or Khmer')} onClick={() => go('assistant')} /></LinkList><Questions answers={answers} onOpen={(id) => show('ask-' + id)} /><HelpCenter onOpen={show} contact={phone ? { phone, hours: v.flow.request!.place!.name } : undefined} /></>}
+    <DriverPage title={t('Help')} back={topic || answer || guide ? () => setOpen(null) : back} error={null}>
+      {guide ? <GuideArticle guide={guide} onMap={() => go('map')} /> : topic ? <HelpArticle topic={topic} /> : answer ? <AnswerView answer={answer} onGo={(page) => go(page)} /> : <><LinkList><LinkRow icon={Sparkles} title={t('Ask the EV Assistant')} detail={t('In English or Khmer')} onClick={() => go('assistant')} /><LinkRow icon={MapPin} title={t('Charging map')} detail={t('Find public charging stations near you')} onClick={() => go('map')} /></LinkList><Questions answers={answers} onOpen={(id) => show('ask-' + id)} /><GuideList onOpen={(id) => show('guide-' + id)} /><HelpCenter onOpen={show} contact={phone ? { phone, hours: v.flow.request!.place!.name } : undefined} /></>}
     </DriverPage>
   );
 }

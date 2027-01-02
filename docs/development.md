@@ -45,7 +45,7 @@ Write the settings of one app into an ignored `.env` in its folder, such as `app
 | API network | `PORT` defaults to 3000. `HOST` defaults to loopback for development. `WEB_ORIGIN` takes comma-separated browser origins. |
 | API hosted | Set `SUPABASE_URL` and `SUPABASE_SERVICE_ROLE_KEY` together on the server. Set `NODE_ENV=production` in production. |
 | API demo | `EV360_DEMO=true` enables local test sessions. `EV360_LOCAL_DB` selects a data directory. Without a directory this explicit mode is temporary. Set `NODE_ENV=development`. Use separate random `ADMIN_PASSWORD`, `DEALER_PASSWORD` and `DRIVER_PASSWORD` values of at least 12 characters. `dev:local` and `dev:phone` generate them at first start. `SESSION_SECRET` is optional. |
-| API assistant | `ANTHROPIC_API_KEY` turns on the AI of the EV Assistant. Without it the assistant answers from its own list. |
+| API assistant | The AI of the EV Assistant, with a free Gemini key from https://aistudio.google.com/apikey: `ASSISTANT_URL=https://generativelanguage.googleapis.com/v1beta/openai`, `ASSISTANT_MODEL=gemini-3.5-flash-lite`, `ASSISTANT_EFFORT=low`, `ASSISTANT_PER_MINUTE=15`, `ASSISTANT_KEY` (secret), and `ASSISTANT_DRIVER_DATA=true` to let it read the plan of the driver who asks. Only with test drivers on a free key: the service may learn from what it gets. Without these the assistant answers from its own texts. |
 | Web | `VITE_API_URL` defaults to `/api` for Vite. Use the deployed API origin for separate hosting. |
 | Mobile | `EXPO_PUBLIC_API_URL` sets the API origin. `EXPO_PUBLIC_AUTH_MODE=supabase` forces email sign-in. A release also needs `EV360_MOBILE_VARIANT`, `EV360_ANDROID_PACKAGE` and `EV360_IOS_BUNDLE_ID`. |
 
